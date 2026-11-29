@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {APIProvider} from '@vis.gl/react-google-maps';
+import {useTranslation} from 'react-i18next';
 import {
   AlertTriangle,
   BookOpen,
@@ -20,6 +21,7 @@ import {AuthGate} from './components/AuthGate';
 import {FamilySafetyView} from './components/FamilySafetyView';
 import {FloatingAiAssistant} from './components/FloatingAiAssistant';
 import {GuidelinesServicesView} from './components/GuidelinesServicesView';
+import {LanguageSelector} from './components/LanguageSelector';
 import {type EmergencyCategory, LiveMapView} from './components/LiveMapView';
 import {ReportDisasterView} from './components/ReportDisasterView';
 import {SosView} from './components/SosView';
@@ -52,6 +54,7 @@ type NavTab =
 const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
 
 export default function App() {
+  const {t, i18n} = useTranslation();
   const [quotaExceeded, setQuotaExceeded] = useState(false);
 
   // Auth & Profile state
@@ -446,14 +449,18 @@ export default function App() {
     if (!MAPS_API_KEY) {
       return (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-sm text-amber-950">
-          Google Maps API key is not configured. Ensure{' '}
-          <span className="font-mono text-xs">VITE_GOOGLE_MAPS_API_KEY</span> is set in
-          environment secrets.
+          {t('Google Maps API key is not configured. Ensure')}{' '}
+          <span className="font-mono text-xs">VITE_GOOGLE_MAPS_API_KEY</span>{' '}
+          {t('is set in environment secrets.')}
         </div>
       );
     }
     return (
-      <APIProvider apiKey={MAPS_API_KEY} language="en" region="IN">
+      <APIProvider
+        apiKey={MAPS_API_KEY}
+        language={i18n.resolvedLanguage || 'en'}
+        region="IN"
+      >
         <LiveMapView
           gps={gps}
           onRefreshGps={requestGps}
@@ -466,7 +473,7 @@ export default function App() {
   if (!authReady) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-600">
-        Restoring verified CycloneSafe session...
+        {t('Restoring verified CycloneSafe session...')}
       </div>
     );
   }
@@ -507,7 +514,7 @@ export default function App() {
           />
         ) : (
           <div className="min-h-screen flex flex-col">
-            <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-6">
+            <header className="bg-white border-b border-slate-200 px-3 sm:px-6 py-4 flex items-center justify-between gap-2 sm:gap-6">
               <button
                 type="button"
                 onClick={() => setPublicTab('auth')}
@@ -531,7 +538,7 @@ export default function App() {
                     publicTab === 'map' ? 'text-slate-900 font-semibold' : ''
                   }`}
                 >
-                  Live Map
+                  {t('Live Map')}
                 </button>
                 <button
                   type="button"
@@ -540,7 +547,7 @@ export default function App() {
                     publicTab === 'weather' ? 'text-slate-900 font-semibold' : ''
                   }`}
                 >
-                  Weather
+                  {t('Weather')}
                 </button>
                 <button
                   type="button"
@@ -549,7 +556,7 @@ export default function App() {
                     publicTab === 'services' ? 'text-slate-900 font-semibold' : ''
                   }`}
                 >
-                  India Helplines
+                  {t('India Helplines')}
                 </button>
                 <button
                   type="button"
@@ -558,16 +565,18 @@ export default function App() {
                     publicTab === 'guidelines' ? 'text-slate-900 font-semibold' : ''
                   }`}
                 >
-                  Safety Guidelines
+                  {t('Safety Guidelines')}
                 </button>
               </nav>
 
+              <LanguageSelector />
               <button
                 type="button"
                 onClick={() => setPublicTab('auth')}
-                className="px-4 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+                className="px-2 sm:px-4 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
               >
-                Sign In / Verify OTP
+                <span className="sm:hidden">{t('Sign In')}</span>
+                <span className="hidden sm:inline">{t('Sign In / Verify OTP')}</span>
               </button>
             </header>
 
@@ -609,15 +618,15 @@ export default function App() {
               <nav className="space-y-1">
                 {(
                   [
-                    {id: 'dashboard', label: 'Dashboard', icon: Home},
-                    {id: 'sos', label: 'SOS Emergency', icon: ShieldAlert},
-                    {id: 'map', label: 'Live Map & Places', icon: MapPin},
-                    {id: 'weather', label: 'Weather Forecast', icon: CloudSun},
-                    {id: 'report', label: 'Disaster Reports', icon: FileWarning},
-                    {id: 'family', label: 'Family Safety', icon: Users},
-                    {id: 'guidelines', label: 'Safety Guidelines', icon: BookOpen},
-                    {id: 'services', label: 'Emergency Helplines', icon: PhoneCall},
-                    {id: 'settings', label: 'Settings', icon: Settings},
+                    {id: 'dashboard', label: t('Dashboard'), icon: Home},
+                    {id: 'sos', label: t('SOS Emergency'), icon: ShieldAlert},
+                    {id: 'map', label: t('Live Map & Places'), icon: MapPin},
+                    {id: 'weather', label: t('Weather Forecast'), icon: CloudSun},
+                    {id: 'report', label: t('Disaster Reports'), icon: FileWarning},
+                    {id: 'family', label: t('Family Safety'), icon: Users},
+                    {id: 'guidelines', label: t('Safety Guidelines'), icon: BookOpen},
+                    {id: 'services', label: t('Emergency Helplines'), icon: PhoneCall},
+                    {id: 'settings', label: t('Settings'), icon: Settings},
                   ] as const
                 ).map((item) => {
                   const Icon = item.icon;
@@ -656,7 +665,7 @@ export default function App() {
                 className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
-                <span>Sign Out</span>
+                <span>{t('Sign Out')}</span>
               </button>
             </div>
           </aside>
@@ -676,25 +685,39 @@ export default function App() {
                 <span className="hidden lg:inline font-medium text-slate-500">
                   CycloneSafe /
                 </span>
-                <span className="font-semibold text-slate-900 capitalize truncate">
-                  {activeTab}
+                <span className="font-semibold text-slate-900 truncate">
+                  {t(
+                    ({
+                      dashboard: 'Dashboard',
+                      map: 'Map',
+                      weather: 'Weather',
+                      sos: 'SOS Emergency',
+                      report: 'Disaster Reports',
+                      family: 'Family Safety',
+                      guidelines: 'Safety Guidelines',
+                      services: 'Emergency Helplines',
+                      settings: 'Settings',
+                    } as const)[activeTab],
+                  )}
                 </span>
               </div>
 
               <div className="flex items-center gap-2.5 shrink-0">
+                <LanguageSelector />
                 <button
                   type="button"
                   onClick={() => setActiveTab('sos')}
                   className="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer"
                 >
-                  SOS Alert
+                  <span className="hidden sm:inline">{t('SOS Alert')}</span>
+                  <span className="sm:hidden">SOS</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleLogout}
                   className="lg:hidden px-3 py-2 border border-slate-300 text-xs font-semibold rounded-lg text-slate-700 cursor-pointer"
                 >
-                  Logout
+                  {t('Exit')}
                 </button>
               </div>
             </header>
@@ -706,10 +729,10 @@ export default function App() {
                   <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
                     <div className="space-y-1.5">
                       <p className="text-xs font-medium text-slate-500">
-                        Verified Session · India Emergency Preparedness
+                        {t('Verified Session · India Emergency Preparedness')}
                       </p>
                       <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
-                        Welcome, {profile?.full_name || 'Responder'}
+                        {t('Welcome')}, {profile?.full_name || t('Responder')}
                       </h1>
                       <p className="text-xs font-mono text-slate-600 tabular-nums">
                         {gps.status === 'ready' && gps.lat !== null && gps.lng !== null
@@ -725,7 +748,7 @@ export default function App() {
                         className="inline-flex items-center gap-1.5 px-4 py-3 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-900 rounded-xl cursor-pointer whitespace-nowrap"
                       >
                         <RefreshCw className="w-4 h-4" />
-                        <span>Refresh GPS</span>
+                        <span>{t('Refresh GPS')}</span>
                       </button>
                       <button
                         type="button"
@@ -733,7 +756,7 @@ export default function App() {
                         className="inline-flex items-center gap-2 px-6 py-3 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-xl shadow-xs cursor-pointer whitespace-nowrap"
                       >
                         <ShieldAlert className="w-5 h-5" />
-                        <span>TRIGGER SOS EMERGENCY</span>
+                        <span>{t('TRIGGER SOS EMERGENCY')}</span>
                       </button>
                     </div>
                   </div>
@@ -743,12 +766,11 @@ export default function App() {
                       <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                       <div>
                         <p className="font-semibold">
-                          Location Outside India Detected
+                          {t('Location Outside India Detected')}
                         </p>
                         <p className="mt-0.5">
-                          Your device GPS is currently outside India. CycloneSafe is
-                          configured for Indian emergency services (112, 108, 1078) and
-                          will never display fabricated local coordinates.
+                          {t('Your device GPS is currently outside India. CycloneSafe is')}
+                          {t('configured for Indian emergency services (112, 108, 1078) and will never display fabricated local coordinates.')}
                         </p>
                       </div>
                     </div>
@@ -760,34 +782,36 @@ export default function App() {
                       <div>
                         <div className="flex items-center justify-between">
                           <h2 className="font-display text-sm font-semibold text-slate-900">
-                            Live Weather Summary (Open-Meteo)
+                            {t('Live Weather Summary (Open-Meteo)')}
                           </h2>
                           <button
                             type="button"
                             onClick={() => setActiveTab('weather')}
                             className="text-xs font-semibold text-slate-900 underline cursor-pointer"
                           >
-                            Full Forecast
+                            {t('Full Forecast')}
                           </button>
                         </div>
                         {weather ? (
                           <div className="mt-3">
                             <p className="font-display text-2xl font-bold text-slate-900 tabular-nums">
                               {weather.temperatureC.toFixed(1)}°C ·{' '}
-                              {weather.conditionLabel}
+                              {t(weather.conditionLabel)}
                             </p>
                             <p className="text-xs text-slate-600 mt-1 font-mono tabular-nums">
-                              Feels {weather.feelsLikeC.toFixed(1)}°C · Humidity{' '}
-                              {weather.humidityPercent}% · Wind{' '}
-                              {weather.windSpeedKmh.toFixed(1)} km/h · Rain{' '}
+                              {t('Feels')} {weather.feelsLikeC.toFixed(1)}°C · {t('Humidity')}{' '}
+                              {weather.humidityPercent}% · {t('Wind')}{' '}
+                              {weather.windSpeedKmh.toFixed(1)} km/h · {t('Rain')}{' '}
                               {weather.rainfallMm.toFixed(1)} mm
                             </p>
                           </div>
                         ) : (
                           <p className="text-xs text-slate-500 mt-3">
                             {weatherLoading
-                              ? 'Loading live weather for GPS coordinates...'
-                              : weatherError || 'Enable GPS to view live weather.'}
+                              ? t('Loading live weather for GPS coordinates...')
+                              : weatherError
+                                ? t(weatherError)
+                                : t('Enable GPS to view live weather.')}
                           </p>
                         )}
                       </div>
@@ -796,27 +820,23 @@ export default function App() {
                     <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3">
                       <div>
                         <h2 className="font-display text-sm font-semibold text-slate-900">
-                          Disaster Weather Threshold Monitor
+                          {t('Disaster Weather Threshold Monitor')}
                         </h2>
                         {weather ? (
                           weather.weatherCode >= 95 ||
                           weather.rainfallMm >= 15 ||
                           weather.windSpeedKmh >= 50 ? (
                             <p className="text-xs text-red-700 font-medium mt-3 leading-relaxed">
-                              Elevated rainfall, wind, or thunderstorm conditions observed
-                              in live Open-Meteo data. Verify official warnings on IMD and
-                              NDMA channels.
+                              {t('Elevated rainfall, wind, or thunderstorm conditions observed in live Open-Meteo data. Verify official warnings on IMD and NDMA channels.')}
                             </p>
                           ) : (
                             <p className="text-xs text-emerald-800 mt-3 leading-relaxed">
-                              No severe local rain or wind spike detected in current
-                              Open-Meteo telemetry. Always cross-check official IMD/NDMA
-                              bulletins during monsoon or cyclone seasons.
+                              {t('No severe local rain or wind spike detected in current Open-Meteo telemetry. Always cross-check official IMD/NDMA bulletins during monsoon or cyclone seasons.')}
                             </p>
                           )
                         ) : (
                           <p className="text-xs text-slate-500 mt-3">
-                            Waiting for live meteorological readings from GPS location.
+                            {t('Waiting for live meteorological readings from GPS location.')}
                           </p>
                         )}
                       </div>
@@ -832,10 +852,10 @@ export default function App() {
                     >
                       <MapPin className="w-5 h-5 text-slate-900 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
-                        Live Emergency Map
+                        {t('Live Emergency Map')}
                       </p>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        Interactive map centered on India with GPS &amp; routes
+                        {t('Interactive map centered on India with GPS & routes')}
                       </p>
                     </button>
 
@@ -846,10 +866,10 @@ export default function App() {
                     >
                       <Hospital className="w-5 h-5 text-red-600 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
-                        Nearby Hospitals
+                        {t('Nearby Hospitals')}
                       </p>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        Real hospitals &amp; clinics via Google Places API
+                        {t('Real hospitals & clinics via Google Places API')}
                       </p>
                     </button>
 
@@ -860,10 +880,10 @@ export default function App() {
                     >
                       <Tent className="w-5 h-5 text-amber-600 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
-                        Nearby Shelters
+                        {t('Nearby Shelters')}
                       </p>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        Emergency, cyclone shelters &amp; relief centres
+                        {t('Emergency, cyclone shelters & relief centres')}
                       </p>
                     </button>
 
@@ -874,10 +894,10 @@ export default function App() {
                     >
                       <Users className="w-5 h-5 text-slate-900 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
-                        Family Safety &amp; Contacts
+                        {t('Family Safety & Contacts')}
                       </p>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        Manage family members &amp; emergency contacts
+                        {t('Manage family members & emergency contacts')}
                       </p>
                     </button>
 
@@ -888,10 +908,10 @@ export default function App() {
                     >
                       <FileWarning className="w-5 h-5 text-slate-900 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
-                        Disaster Reports
+                        {t('Disaster Reports')}
                       </p>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        Submit GPS incident reports with photo upload
+                        {t('Submit GPS incident reports with photo upload')}
                       </p>
                     </button>
 
@@ -902,10 +922,10 @@ export default function App() {
                     >
                       <BookOpen className="w-5 h-5 text-slate-900 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
-                        Safety Guidelines
+                        {t('Safety Guidelines')}
                       </p>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        NDMA action protocols for flood, cyclone &amp; fire
+                        {t('NDMA action protocols for flood, cyclone & fire')}
                       </p>
                     </button>
 
@@ -916,10 +936,10 @@ export default function App() {
                     >
                       <PhoneCall className="w-5 h-5 text-red-600 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
-                        Emergency Services
+                        {t('Emergency Services')}
                       </p>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        Direct India helplines: 112, 108, 1078, 100, 101
+                        {t('Direct India helplines: 112, 108, 1078, 100, 101')}
                       </p>
                     </button>
 
@@ -930,10 +950,10 @@ export default function App() {
                     >
                       <CloudSun className="w-5 h-5 text-sky-600 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
-                        Live Weather Forecast
+                        {t('Live Weather Forecast')}
                       </p>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        Hourly &amp; 7-day Open-Meteo conditions for your GPS
+                        {t('Hourly & 7-day Open-Meteo conditions for your GPS')}
                       </p>
                     </button>
                   </div>
@@ -971,11 +991,11 @@ export default function App() {
                 <div className="max-w-xl bg-white border border-slate-200 rounded-xl p-6 space-y-5">
                   <div>
                     <h1 className="font-display text-xl font-bold text-slate-900">
-                      User Settings
+                      {t('User Settings')}
                     </h1>
                     <p className="text-xs text-slate-600 mt-1">
-                      Preferences saved to <span className="font-mono">user_settings</span>{' '}
-                      in Supabase PostgreSQL.
+                      {t('Preferences saved to')} <span className="font-mono">user_settings</span>{' '}
+                      {t('in Supabase PostgreSQL.')}
                     </p>
                   </div>
 
@@ -988,7 +1008,7 @@ export default function App() {
                   <form onSubmit={handleSaveSettings} className="space-y-4">
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Emergency Region Mode
+                        {t('Emergency Region Mode')}
                       </label>
                       <select
                         value={userSettings.region_mode}
@@ -1000,7 +1020,7 @@ export default function App() {
                         }
                         className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white"
                       >
-                        <option value="IN">India (Default Emergency Network)</option>
+                        <option value="IN">{t('India (Default Emergency Network)')}</option>
                       </select>
                     </div>
 
@@ -1015,7 +1035,7 @@ export default function App() {
                           })
                         }
                       />
-                      <span>Attach live GPS coordinates to SOS alerts</span>
+                      <span>{t('Attach live GPS coordinates to SOS alerts')}</span>
                     </label>
 
                     <label className="flex items-center gap-2.5 text-sm text-slate-800 cursor-pointer">
@@ -1029,7 +1049,7 @@ export default function App() {
                           })
                         }
                       />
-                      <span>Monitor Open-Meteo weather threshold advisories</span>
+                      <span>{t('Monitor Open-Meteo weather threshold advisories')}</span>
                     </label>
 
                     <button
@@ -1037,7 +1057,7 @@ export default function App() {
                       disabled={settingsSaving}
                       className="px-5 py-2.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 cursor-pointer"
                     >
-                      {settingsSaving ? 'Saving...' : 'Save Settings'}
+                      {settingsSaving ? t('Saving...') : t('Save Settings')}
                     </button>
                   </form>
                 </div>
@@ -1049,11 +1069,11 @@ export default function App() {
           <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 h-14">
             {(
               [
-                {id: 'dashboard', label: 'Home', icon: Home},
-                {id: 'map', label: 'Map', icon: MapPin},
+                {id: 'dashboard', label: t('Home'), icon: Home},
+                {id: 'map', label: t('Map'), icon: MapPin},
                 {id: 'sos', label: 'SOS', icon: ShieldAlert},
-                {id: 'weather', label: 'Weather', icon: CloudSun},
-                {id: 'family', label: 'Family', icon: Users},
+                {id: 'weather', label: t('Weather'), icon: CloudSun},
+                {id: 'family', label: t('Family Safety'), icon: Users},
               ] as const
             ).map((item) => {
               const Icon = item.icon;

@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {AlertTriangle, CheckCircle2, Pencil, Plus, Trash2} from 'lucide-react';
 import {
   formatSupabaseDbError,
@@ -13,6 +14,7 @@ interface FamilySafetyViewProps {
 }
 
 export function FamilySafetyView({userId}: FamilySafetyViewProps) {
+  const {t} = useTranslation();
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [loading, setLoading] = useState(true);
@@ -98,7 +100,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
   const handleSaveMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase) {
-      setErrorMsg('Supabase is not configured.');
+      setErrorMsg(t('Supabase is not configured.'));
       return;
     }
     setErrorMsg(null);
@@ -108,7 +110,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
     const cleanRel = mRel.trim();
     const cleanPhone = mPhone.trim();
     if (!cleanName || !cleanRel || !cleanPhone) {
-      setErrorMsg('Full name, relationship, and phone number are required.');
+      setErrorMsg(t('Full name, relationship, and phone number are required.'));
       return;
     }
 
@@ -136,7 +138,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
         if (error || !data) {
           throw new Error(error?.message || 'Could not update family member.');
         }
-        setSuccessMsg(`Updated family member "${cleanName}" in Supabase.`);
+        setSuccessMsg(t('Updated family member "{{name}}" in Supabase.', {name: cleanName}));
       } else {
         const {data, error} = await supabase
           .from('family_members')
@@ -156,7 +158,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
         if (error || !data) {
           throw new Error(error?.message || 'Could not save family member.');
         }
-        setSuccessMsg(`Added family member "${cleanName}" to Supabase.`);
+        setSuccessMsg(t('Added family member "{{name}}" to Supabase.', {name: cleanName}));
       }
 
       resetMemberForm();
@@ -183,7 +185,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
       if (error) {
         throw new Error(error.message);
       }
-      setSuccessMsg('Family member deleted from Supabase.');
+      setSuccessMsg(t('Family member deleted from Supabase.'));
       await loadAll();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not delete family member.';
@@ -194,7 +196,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
   const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase) {
-      setErrorMsg('Supabase is not configured.');
+      setErrorMsg(t('Supabase is not configured.'));
       return;
     }
     setErrorMsg(null);
@@ -204,7 +206,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
     const cleanRel = cRel.trim();
     const cleanPhone = cPhone.trim();
     if (!cleanName || !cleanRel || !cleanPhone) {
-      setErrorMsg('Contact name, relationship, and phone number are required.');
+      setErrorMsg(t('Contact name, relationship, and phone number are required.'));
       return;
     }
 
@@ -231,7 +233,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
         if (error || !data) {
           throw new Error(error?.message || 'Could not update emergency contact.');
         }
-        setSuccessMsg(`Updated emergency contact "${cleanName}" in Supabase.`);
+        setSuccessMsg(t('Updated emergency contact "{{name}}" in Supabase.', {name: cleanName}));
       } else {
         const {data, error} = await supabase
           .from('emergency_contacts')
@@ -250,7 +252,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
         if (error || !data) {
           throw new Error(error?.message || 'Could not save emergency contact.');
         }
-        setSuccessMsg(`Added emergency contact "${cleanName}" to Supabase.`);
+        setSuccessMsg(t('Added emergency contact "{{name}}" to Supabase.', {name: cleanName}));
       }
 
       resetContactForm();
@@ -278,7 +280,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
       if (error) {
         throw new Error(error.message);
       }
-      setSuccessMsg('Emergency contact deleted from Supabase.');
+      setSuccessMsg(t('Emergency contact deleted from Supabase.'));
       await loadAll();
     } catch (err) {
       const msg =
@@ -291,24 +293,24 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-slate-900">
-          Family Safety &amp; Emergency Contacts
+          {t('Family Safety & Emergency Contacts')}
         </h1>
         <p className="text-xs text-slate-600 mt-1">
-          All records are persisted in Supabase PostgreSQL with Row Level Security.
+          {t('All records are persisted in Supabase PostgreSQL with Row Level Security.')}
         </p>
       </div>
 
       {errorMsg && (
         <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>{errorMsg}</span>
+          <span>{t(errorMsg)}</span>
         </div>
       )}
 
       {successMsg && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{successMsg}</span>
+          <span>{t(successMsg)}</span>
         </div>
       )}
 
@@ -316,7 +318,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
         {/* Family Members Section */}
         <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
           <h2 className="font-display text-base font-semibold text-slate-900">
-            Family Members
+            {t('Family Members')}
           </h2>
 
           <form onSubmit={handleSaveMember} className="space-y-3 pb-4 border-b border-slate-200">
@@ -326,7 +328,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                 required
                 value={mName}
                 onChange={(e) => setMName(e.target.value)}
-                placeholder="Full Name"
+                placeholder={t('Full Name')}
                 className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
               />
               <input
@@ -334,7 +336,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                 required
                 value={mRel}
                 onChange={(e) => setMRel(e.target.value)}
-                placeholder="Relationship (e.g. Mother)"
+                placeholder={t('Relationship (e.g. Mother)')}
                 className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
               />
               <input
@@ -342,14 +344,14 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                 required
                 value={mPhone}
                 onChange={(e) => setMPhone(e.target.value)}
-                placeholder="Phone (+91...)"
+                placeholder={t('Phone (+91...)')}
                 className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
               />
               <input
                 type="text"
                 value={mBlood}
                 onChange={(e) => setMBlood(e.target.value)}
-                placeholder="Blood Group (e.g. O+)"
+                placeholder={t('Blood Group (e.g. O+)')}
                 className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
               />
               <select
@@ -357,9 +359,9 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                 onChange={(e) => setMStatus(e.target.value)}
                 className="h-9 px-3 text-xs border border-slate-300 rounded-lg bg-white"
               >
-                <option value="Safe">Status: Safe</option>
-                <option value="Needs Check-in">Status: Needs Check-in</option>
-                <option value="Assistance Needed">Status: Assistance Needed</option>
+                <option value="Safe">{t('Status: Safe')}</option>
+                <option value="Needs Check-in">{t('Status: Needs Check-in')}</option>
+                <option value="Assistance Needed">{t('Status: Assistance Needed')}</option>
               </select>
             </div>
 
@@ -370,7 +372,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{editingMemberId ? 'Update Member' : 'Add Family Member'}</span>
+                <span>{editingMemberId ? t('Update Member') : t('Add Family Member')}</span>
               </button>
               {editingMemberId && (
                 <button
@@ -378,16 +380,16 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                   onClick={resetMemberForm}
                   className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
               )}
             </div>
           </form>
 
           {loading ? (
-            <p className="text-xs text-slate-500">Loading family members...</p>
+            <p className="text-xs text-slate-500">{t('Loading family members...')}</p>
           ) : members.length === 0 ? (
-            <p className="text-xs text-slate-500">No family members saved yet.</p>
+            <p className="text-xs text-slate-500">{t('No family members saved yet.')}</p>
           ) : (
             <div className="divide-y divide-slate-100">
               {members.map((m) => (
@@ -398,7 +400,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                     </p>
                     <p className="text-xs text-slate-600 font-mono mt-0.5">
                       {m.phone}
-                      {m.blood_group ? ` · Blood ${m.blood_group}` : ''} · {m.status}
+                      {m.blood_group ? ` · ${t('Blood')} ${m.blood_group}` : ''} · {t(m.status)}
                     </p>
                     {m.notes && (
                       <p className="text-xs text-slate-500 mt-0.5">{m.notes}</p>
@@ -415,7 +417,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                         setMBlood(m.blood_group || '');
                         setMStatus(m.status || 'Safe');
                       }}
-                      title="Edit"
+                      title={t('Edit')}
                       className="p-1.5 text-slate-600 hover:text-slate-900 cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -423,7 +425,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                     <button
                       type="button"
                       onClick={() => handleDeleteMember(m.id)}
-                      title="Delete"
+                      title={t('Delete')}
                       className="p-1.5 text-red-600 hover:text-red-700 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -438,7 +440,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
         {/* Emergency Contacts Section */}
         <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
           <h2 className="font-display text-base font-semibold text-slate-900">
-            Emergency Contacts
+            {t('Emergency Contacts')}
           </h2>
 
           <form onSubmit={handleSaveContact} className="space-y-3 pb-4 border-b border-slate-200">
@@ -448,7 +450,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                 required
                 value={cName}
                 onChange={(e) => setCName(e.target.value)}
-                placeholder="Contact Name"
+                placeholder={t('Contact Name')}
                 className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
               />
               <input
@@ -456,7 +458,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                 required
                 value={cRel}
                 onChange={(e) => setCRel(e.target.value)}
-                placeholder="Relationship"
+                placeholder={t('Relationship')}
                 className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
               />
               <input
@@ -464,7 +466,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                 required
                 value={cPhone}
                 onChange={(e) => setCPhone(e.target.value)}
-                placeholder="Phone (+91...)"
+                placeholder={t('Phone (+91...)')}
                 className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
               />
               <select
@@ -472,9 +474,9 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                 onChange={(e) => setCPriority(Number(e.target.value))}
                 className="h-9 px-3 text-xs border border-slate-300 rounded-lg bg-white"
               >
-                <option value={1}>Priority 1 (Primary)</option>
-                <option value={2}>Priority 2 (Secondary)</option>
-                <option value={3}>Priority 3 (Backup)</option>
+                <option value={1}>{t('Priority 1 (Primary)')}</option>
+                <option value={2}>{t('Priority 2 (Secondary)')}</option>
+                <option value={3}>{t('Priority 3 (Backup)')}</option>
               </select>
             </div>
 
@@ -485,7 +487,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{editingContactId ? 'Update Contact' : 'Add Emergency Contact'}</span>
+                <span>{editingContactId ? t('Update Contact') : t('Add Emergency Contact')}</span>
               </button>
               {editingContactId && (
                 <button
@@ -493,23 +495,23 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                   onClick={resetContactForm}
                   className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
               )}
             </div>
           </form>
 
           {loading ? (
-            <p className="text-xs text-slate-500">Loading emergency contacts...</p>
+            <p className="text-xs text-slate-500">{t('Loading emergency contacts...')}</p>
           ) : contacts.length === 0 ? (
-            <p className="text-xs text-slate-500">No emergency contacts saved yet.</p>
+            <p className="text-xs text-slate-500">{t('No emergency contacts saved yet.')}</p>
           ) : (
             <div className="divide-y divide-slate-100">
               {contacts.map((c) => (
                 <div key={c.id} className="py-3 flex items-start justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
-                      {c.contact_name} · Priority {c.priority}
+                      {c.contact_name} · {t('Priority')} {c.priority}
                     </p>
                     <p className="text-xs text-slate-600 font-mono mt-0.5">
                       {c.relationship} · {c.phone}
@@ -526,7 +528,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                         setCPhone(c.phone);
                         setCPriority(c.priority || 1);
                       }}
-                      title="Edit"
+                      title={t('Edit')}
                       className="p-1.5 text-slate-600 hover:text-slate-900 cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -534,7 +536,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                     <button
                       type="button"
                       onClick={() => handleDeleteContact(c.id)}
-                      title="Delete"
+                      title={t('Delete')}
                       className="p-1.5 text-red-600 hover:text-red-700 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

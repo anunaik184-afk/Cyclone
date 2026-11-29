@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {
   AdvancedMarker,
   InfoWindow,
@@ -144,6 +145,7 @@ export function LiveMapView({
   onRefreshGps,
   initialCategory = 'hospital',
 }: LiveMapViewProps) {
+  const {t, i18n} = useTranslation();
   const map = useMap();
   const placesLib = useMapsLibrary('places');
   const routesLib = useMapsLibrary('routes');
@@ -241,7 +243,7 @@ export function LiveMapView({
             includedPrimaryTypes: cfg.primaryTypes,
             maxResultCount: 15,
             rankPreference: placesLib.SearchNearbyRankPreference.DISTANCE,
-            language: 'en',
+            language: i18n.resolvedLanguage || 'en',
             region: 'IN',
           });
           rawPlaces = found ?? [];
@@ -254,7 +256,7 @@ export function LiveMapView({
               radius: 25000,
             },
             maxResultCount: 15,
-            language: 'en',
+            language: i18n.resolvedLanguage || 'en',
             region: 'IN',
           });
           rawPlaces = found ?? [];
@@ -289,13 +291,22 @@ export function LiveMapView({
         }
       } catch (err) {
         const msg = checkQuotaError(err);
-        setPlacesError(`Could not retrieve places: ${msg}`);
+        setPlacesError(`${t('Could not retrieve places')}: ${msg}`);
         setPlaces([]);
       } finally {
         setLoadingPlaces(false);
       }
     },
-    [placesLib, gps.status, gps.lat, gps.lng, gps.insideIndia, map, clearPolylines],
+    [
+      placesLib,
+      gps.status,
+      gps.lat,
+      gps.lng,
+      gps.insideIndia,
+      map,
+      clearPolylines,
+      i18n.resolvedLanguage,
+    ],
   );
 
   useEffect(() => {
@@ -306,7 +317,7 @@ export function LiveMapView({
 
   const handleComputeDirections = async (dest: PlaceItem) => {
     if (!routesLib || !map) {
-      setRouteError('Routes library or map is still initializing.');
+      setRouteError(t('Routes library or map is still initializing.'));
       return;
     }
 
@@ -344,7 +355,7 @@ export function LiveMapView({
       ).computeRoutes(request);
 
       if (!routes || routes.length === 0) {
-        setRouteError('No driving route returned for this destination.');
+        setRouteError(t('No driving route returned for this destination.'));
         return;
       }
 
@@ -371,7 +382,7 @@ export function LiveMapView({
       });
     } catch (err) {
       const msg = checkQuotaError(err);
-      setRouteError(`Route computation error: ${msg}`);
+      setRouteError(`${t('Route computation error')}: ${msg}`);
     } finally {
       setRouteLoading(false);
     }
@@ -410,11 +421,10 @@ export function LiveMapView({
             <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold">
-                Device GPS is outside India ({gps.lat?.toFixed(4)}, {gps.lng?.toFixed(4)})
+                {t('Device GPS is outside India')} ({gps.lat?.toFixed(4)}, {gps.lng?.toFixed(4)})
               </p>
               <p className="text-amber-900 mt-0.5">
-                CycloneSafe is configured for Indian emergency services (112/108/1078). The
-                map defaults to India rather than substituting a synthetic local coordinate.
+                {t('CycloneSafe is configured for Indian emergency services (112/108/1078). The map defaults to India rather than substituting a synthetic local coordinate.')}
               </p>
             </div>
           </div>
@@ -423,7 +433,7 @@ export function LiveMapView({
             onClick={handleCenterIndia}
             className="px-3 py-1.5 bg-amber-900 text-white rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Focus India Map
+            {t('Focus India Map')}
           </button>
         </div>
       )}
@@ -442,7 +452,7 @@ export function LiveMapView({
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              {cat.label}
+              {t(cat.label)}
             </button>
           ))}
         </div>
@@ -463,7 +473,7 @@ export function LiveMapView({
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            Search This Area
+            {t('Search This Area')}
           </button>
         </div>
       </div>
@@ -489,7 +499,7 @@ export function LiveMapView({
             {gps.status === 'ready' && gps.lat !== null && gps.lng !== null && (
               <AdvancedMarker
                 position={{lat: gps.lat, lng: gps.lng}}
-                title="Your Live GPS Location"
+                title={t('Your Live GPS Location')}
               >
                 <Pin background="#2563EB" borderColor="#1E3A8A" glyphColor="#FFFFFF" />
               </AdvancedMarker>
@@ -534,7 +544,7 @@ export function LiveMapView({
             <button
               type="button"
               onClick={handleRecenterOnUser}
-              title="Center on Current GPS Location"
+              title={t('Center on Current GPS Location')}
               className="w-10 h-10 bg-white border border-slate-200 rounded-lg shadow-sm flex items-center justify-center text-slate-800 hover:bg-slate-50 cursor-pointer"
             >
               <Crosshair className="w-4 h-4" />
@@ -546,7 +556,7 @@ export function LiveMapView({
                 setZoom(next);
                 map?.setZoom(next);
               }}
-              title="Zoom In"
+              title={t('Zoom In')}
               className="w-10 h-10 bg-white border border-slate-200 rounded-lg shadow-sm flex items-center justify-center text-slate-800 hover:bg-slate-50 cursor-pointer"
             >
               <ZoomIn className="w-4 h-4" />
@@ -558,7 +568,7 @@ export function LiveMapView({
                 setZoom(next);
                 map?.setZoom(next);
               }}
-              title="Zoom Out"
+              title={t('Zoom Out')}
               className="w-10 h-10 bg-white border border-slate-200 rounded-lg shadow-sm flex items-center justify-center text-slate-800 hover:bg-slate-50 cursor-pointer"
             >
               <ZoomOut className="w-4 h-4" />
@@ -570,10 +580,10 @@ export function LiveMapView({
         <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl flex flex-col h-[560px]">
           <div className="p-4 border-b border-slate-200">
             <h2 className="font-display text-sm font-semibold text-slate-900">
-              {activeCategoryConfig.label} (Google Places API)
+              {t(activeCategoryConfig.label)} (Google Places API)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Verified operational status should be confirmed locally before travel.
+              {t('Verified operational status should be confirmed locally before travel.')}
             </p>
           </div>
 
@@ -581,38 +591,36 @@ export function LiveMapView({
             <div className="mx-4 mt-3 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-950">
               <div className="flex items-center gap-1.5 font-semibold">
                 <RouteIcon className="w-3.5 h-3.5" />
-                <span>Route to {routeSummary.placeName}</span>
+                <span>{t('Route to {{place}}', {place: routeSummary.placeName})}</span>
               </div>
               <p className="font-mono tabular-nums mt-1">
-                {routeSummary.distanceKm.toFixed(2)} km · approx.{' '}
-                {routeSummary.durationMinutes} min drive
+                {routeSummary.distanceKm.toFixed(2)} km · {t('approx.')} {routeSummary.durationMinutes} {t('min drive')}
               </p>
             </div>
           )}
 
           {routeError && (
             <div className="mx-4 mt-3 p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800">
-              {routeError}
+              {t(routeError)}
             </div>
           )}
 
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100 p-2">
             {loadingPlaces && (
               <div className="p-6 text-center text-xs text-slate-500">
-                Querying Google Places API...
+                {t('Querying Google Places API...')}
               </div>
             )}
 
             {!loadingPlaces && placesError && (
               <div className="p-4 text-xs text-red-700 bg-red-50 rounded-lg m-2">
-                {placesError}
+                {t(placesError)}
               </div>
             )}
 
             {!loadingPlaces && !placesError && places.length === 0 && (
               <div className="p-6 text-center text-xs text-slate-500">
-                No {activeCategoryConfig.label.toLowerCase()} returned in this radius. Try
-                panning to an Indian city and clicking Search This Area.
+                {t('No {{category}} returned in this radius. Try panning to an Indian city and clicking Search This Area.', {category: t(activeCategoryConfig.label).toLowerCase()})}
               </div>
             )}
 
@@ -670,7 +678,7 @@ export function LiveMapView({
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-slate-900 text-white rounded-md hover:bg-slate-800 cursor-pointer whitespace-nowrap"
                       >
                         <Navigation className="w-3 h-3" />
-                        <span>{routeLoading ? 'Routing...' : 'Route'}</span>
+                        <span>{routeLoading ? t('Routing...') : t('Route')}</span>
                       </button>
 
                       <a
@@ -682,7 +690,7 @@ export function LiveMapView({
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 whitespace-nowrap"
                       >
-                        <span>Maps</span>
+                        <span>{t('Maps')}</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>

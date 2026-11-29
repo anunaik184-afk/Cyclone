@@ -20,6 +20,7 @@ interface HistoryTurn {
 interface AssistantRequestBody {
   message?: unknown;
   history?: unknown;
+  language?: unknown;
   location?: {
     lat?: unknown;
     lng?: unknown;
@@ -59,6 +60,18 @@ async function startServer() {
   app.post('/api/assistant', async (req, res) => {
     const body = (req.body || {}) as AssistantRequestBody;
     const rawMessage = typeof body.message === 'string' ? body.message.trim() : '';
+    const responseLanguages: Record<string, string> = {
+      en: 'English',
+      kn: 'Kannada',
+      hi: 'Hindi',
+      ml: 'Malayalam',
+      ta: 'Tamil',
+      te: 'Telugu',
+    };
+    const responseLanguage =
+      typeof body.language === 'string' && responseLanguages[body.language]
+        ? responseLanguages[body.language]
+        : 'English';
 
     if (!rawMessage) {
       res.status(400).json({error: 'Message is required.'});
@@ -129,7 +142,7 @@ async function startServer() {
           parts: Array<{text: string}>;
         }>,
         config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
+          systemInstruction: `${SYSTEM_INSTRUCTION}\n\nRespond in ${responseLanguage}. Keep emergency telephone numbers (including 112, 108, 101, and 1078) unchanged.`,
         },
       });
 

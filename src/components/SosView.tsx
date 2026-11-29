@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -33,6 +34,7 @@ const ALERT_TYPES = [
 ];
 
 export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
+  const {t} = useTranslation();
   const [alertType, setAlertType] = useState(ALERT_TYPES[0]);
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -93,13 +95,13 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
     setStatusNotice(null);
 
     if (!supabase) {
-      setErrorMsg('Supabase is not configured.');
+      setErrorMsg(t('Supabase is not configured.'));
       return;
     }
 
     if (gps.status !== 'ready' || gps.lat === null || gps.lng === null) {
       setErrorMsg(
-        'Real GPS coordinates are required before recording an SOS alert. Enable location access and retry.',
+        t('Real GPS coordinates are required before recording an SOS alert. Enable location access and retry.'),
       );
       return;
     }
@@ -133,7 +135,7 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
       }
 
       setStatusNotice(
-        `SOS alert logged to Supabase (ID: ${(data as SosAlert).id}). Note: CycloneSafe does not automatically dispatch public responders — dial 112 or notify your emergency contacts directly below.`,
+        t('SOS alert logged to Supabase (ID: {{id}}). Note: CycloneSafe does not automatically dispatch public responders — dial 112 or notify your emergency contacts directly below.', {id: (data as SosAlert).id}),
       );
       setMessage('');
       await loadData();
@@ -167,7 +169,7 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
         throw new Error(error?.message || 'Could not update SOS alert status.');
       }
 
-      setStatusNotice(`SOS alert (ID: ${alertId}) marked as RESOLVED in Supabase.`);
+      setStatusNotice(t('SOS alert (ID: {{id}}) marked as RESOLVED in Supabase.', {id: alertId}));
       await loadData();
     } catch (err) {
       const msg =
@@ -207,12 +209,12 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">
-            SOS Emergency System
+            {t('SOS Emergency System')}
           </h1>
           <p className="text-xs text-slate-600 mt-1 font-mono tabular-nums">
             {gps.status === 'ready' && gps.lat !== null && gps.lng !== null
-              ? `Live GPS Fix: ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}`
-              : 'Live GPS location required for SOS logging'}
+              ? `${t('Live GPS Fix')}: ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}`
+              : t('Live GPS location required for SOS logging')}
           </p>
         </div>
 
@@ -222,14 +224,14 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
             onClick={onRefreshGps}
             className="px-3 py-2 text-xs font-semibold bg-white border border-slate-300 text-slate-800 rounded-lg hover:bg-slate-50 cursor-pointer whitespace-nowrap"
           >
-            Refresh GPS
+            {t('Refresh GPS')}
           </button>
           <a
             href="tel:112"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-red-600 text-white rounded-lg hover:bg-red-700 whitespace-nowrap"
           >
             <Phone className="w-3.5 h-3.5" />
-            <span>Call 112 Now</span>
+            <span>{t('Call 112 Now')}</span>
           </a>
         </div>
       </div>
@@ -240,35 +242,35 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
           className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4"
         >
           <h2 className="font-display text-base font-semibold text-slate-900">
-            Record Cloud SOS Alert
+            {t('Record Cloud SOS Alert')}
           </h2>
 
           {errorMsg && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
+              <span>{t(errorMsg)}</span>
             </div>
           )}
 
           {statusNotice && (
             <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{statusNotice}</span>
+              <span>{t(statusNotice)}</span>
             </div>
           )}
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1.5">
-              Emergency Type
+              {t('Emergency Type')}
             </label>
             <select
               value={alertType}
               onChange={(e) => setAlertType(e.target.value)}
               className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
             >
-              {ALERT_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
+              {ALERT_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {t(type)}
                 </option>
               ))}
             </select>
@@ -276,13 +278,13 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1.5">
-              Emergency Details
+              {t('Emergency Details')}
             </label>
             <textarea
               rows={3}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Describe people trapped, injuries, floor/landmark, or hazards..."
+              placeholder={t('Describe people trapped, injuries, floor/landmark, or hazards...')}
               className="w-full p-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
             />
           </div>
@@ -293,16 +295,16 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
             className="w-full h-12 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-semibold text-sm rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <ShieldAlert className="w-4 h-4" />
-            <span>{submitting ? 'Saving SOS to Supabase...' : 'Record SOS Alert'}</span>
+            <span>{submitting ? t('Saving SOS to Supabase...') : t('Record SOS Alert')}</span>
           </button>
 
           <div className="pt-3 border-t border-slate-200">
             <h3 className="text-xs font-semibold text-slate-900 mb-2">
-              Notify Saved Emergency Contacts
+              {t('Notify Saved Emergency Contacts')}
             </h3>
             {contacts.length === 0 ? (
               <p className="text-xs text-slate-500">
-                No emergency contacts saved yet. Add contacts in Family Safety.
+                {t('No emergency contacts saved yet. Add contacts in Family Safety.')}
               </p>
             ) : (
               <div className="space-y-2">
@@ -345,7 +347,7 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-display text-base font-semibold text-slate-900">
-              SOS Alert History (Supabase)
+              {t('SOS Alert History (Supabase)')}
             </h2>
             <button
               type="button"
@@ -353,15 +355,15 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
               className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Refresh</span>
+              <span>{t('Refresh')}</span>
             </button>
           </div>
 
           {loadingHistory ? (
-            <p className="text-xs text-slate-500 py-6">Loading SOS history...</p>
+            <p className="text-xs text-slate-500 py-6">{t('Loading SOS history...')}</p>
           ) : history.length === 0 ? (
             <p className="text-xs text-slate-500 py-6">
-              No SOS alerts have been recorded for this account.
+              {t('No SOS alerts have been recorded for this account.')}
             </p>
           ) : (
             <div className="divide-y divide-slate-100">
@@ -369,7 +371,7 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
                 <div key={item.id} className="py-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-slate-900">
-                      {item.emergency_type}
+                      {t(item.emergency_type)}
                     </span>
                     <div className="flex items-center gap-2">
                       <span
@@ -379,7 +381,7 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
                             : 'text-red-700'
                         }`}
                       >
-                        {item.status}
+                        {t(item.status)}
                       </span>
                       {item.status !== 'RESOLVED' && (
                         <button
@@ -388,7 +390,7 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
                           onClick={() => handleResolveSos(item.id)}
                           className="px-2 py-1 text-[11px] font-semibold border border-slate-300 text-slate-800 hover:bg-slate-100 rounded-md cursor-pointer disabled:opacity-50"
                         >
-                          {resolvingId === item.id ? 'Updating...' : 'Mark Resolved'}
+                          {resolvingId === item.id ? t('Updating...') : t('Mark Resolved')}
                         </button>
                       )}
                     </div>

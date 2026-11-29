@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {AlertTriangle, Send, Sparkles, X} from 'lucide-react';
 import {type GpsLocationState} from '../lib/location';
 
@@ -12,14 +13,8 @@ interface ChatMessage {
   text: string;
 }
 
-const QUICK_PROMPTS = [
-  'Cyclone evacuation checklist',
-  'What to do during flood water rise',
-  'Emergency 72-hour go-bag items',
-  'How to verify IMD cyclone alerts',
-];
-
 export function FloatingAiAssistant({gps}: FloatingAiAssistantProps) {
+  const {t, i18n} = useTranslation();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -28,11 +23,19 @@ export function FloatingAiAssistant({gps}: FloatingAiAssistantProps) {
     {
       id: 'welcome',
       role: 'model',
-      text: 'Hello, I am CycloneSafe AI Assistant. Ask me about cyclone preparedness, flood safety, emergency kits, or India emergency helplines (112 / 108 / 1078).',
+      text: t('Hello, I am CycloneSafe AI Assistant. Ask me about cyclone preparedness, flood safety, emergency kits, or India emergency helplines (112 / 108 / 1078).'),
     },
   ]);
 
   const listEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setMessages((current) =>
+      current.length === 1 && current[0].id === 'welcome'
+        ? [{...current[0], text: t('Hello, I am CycloneSafe AI Assistant. Ask me about cyclone preparedness, flood safety, emergency kits, or India emergency helplines (112 / 108 / 1078).')}]
+        : current,
+    );
+  }, [i18n.resolvedLanguage, t]);
 
   useEffect(() => {
     if (open) {
@@ -74,6 +77,7 @@ export function FloatingAiAssistant({gps}: FloatingAiAssistantProps) {
                   insideIndia: gps.insideIndia,
                 }
               : undefined,
+          language: i18n.resolvedLanguage || 'en',
         }),
       });
 
@@ -110,7 +114,7 @@ export function FloatingAiAssistant({gps}: FloatingAiAssistantProps) {
     <>
       {open && (
         <section
-          aria-label="CycloneSafe AI Assistant"
+          aria-label={t('CycloneSafe AI Assistant')}
           className="fixed bottom-20 lg:bottom-24 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-96 max-h-[75vh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           <header className="bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between gap-3">
@@ -120,17 +124,17 @@ export function FloatingAiAssistant({gps}: FloatingAiAssistantProps) {
               </div>
               <div className="min-w-0">
                 <h2 className="font-display text-sm font-bold truncate">
-                  CycloneSafe AI Assistant
+                  {t('CycloneSafe AI Assistant')}
                 </h2>
                 <p className="text-[11px] text-slate-300 truncate">
-                  Disaster preparedness &amp; India safety guidance
+                  {t('Disaster preparedness & India safety guidance')}
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label="Close CycloneSafe AI Assistant"
+              aria-label={t('Close CycloneSafe AI Assistant')}
               className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -138,7 +142,12 @@ export function FloatingAiAssistant({gps}: FloatingAiAssistantProps) {
           </header>
 
           <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto">
-            {QUICK_PROMPTS.map((q) => (
+            {[
+              t('Cyclone evacuation checklist'),
+              t('What to do during flood water rise'),
+              t('Emergency 72-hour go-bag items'),
+              t('How to verify IMD cyclone alerts'),
+            ].map((q) => (
               <button
                 key={q}
                 type="button"
@@ -174,7 +183,7 @@ export function FloatingAiAssistant({gps}: FloatingAiAssistantProps) {
             {sending && (
               <div className="flex justify-start">
                 <div className="bg-slate-100 text-slate-500 rounded-2xl rounded-bl-sm px-3.5 py-2 text-xs">
-                  Thinking...
+                  {t('Thinking...')}
                 </div>
               </div>
             )}
@@ -196,13 +205,13 @@ export function FloatingAiAssistant({gps}: FloatingAiAssistantProps) {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask about safety, shelters, or first aid..."
+              placeholder={t('Ask about safety, shelters, or first aid...')}
               className="flex-1 h-9 px-3 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              aria-label="Send message"
+              aria-label={t('Send message')}
               className="h-9 px-3 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white rounded-lg flex items-center justify-center cursor-pointer shrink-0"
             >
               <Send className="w-3.5 h-3.5" />
@@ -214,8 +223,8 @@ export function FloatingAiAssistant({gps}: FloatingAiAssistantProps) {
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        aria-label={open ? 'Close AI Assistant' : 'Open CycloneSafe AI Assistant'}
-        title="CycloneSafe AI Assistant"
+        aria-label={open ? t('Close AI Assistant') : t('Open CycloneSafe AI Assistant')}
+        title={t('CycloneSafe AI Assistant')}
         className="fixed bottom-16 lg:bottom-6 right-4 sm:right-6 z-50 w-13 h-13 rounded-full bg-sky-600 hover:bg-sky-700 text-white shadow-lg flex items-center justify-center transition-transform duration-200 hover:scale-105 active:scale-95 cursor-pointer ring-4 ring-sky-600/20"
       >
         {open ? <X className="w-5 h-5" /> : <Sparkles className="w-5 h-5" />}

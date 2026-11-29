@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -20,6 +21,7 @@ import {
   SUPABASE_URL,
   type UserProfile,
 } from '../lib/supabase';
+import {LanguageSelector} from './LanguageSelector';
 
 interface AuthGateProps {
   initialCallbackError?: {
@@ -72,6 +74,7 @@ export function AuthGate({
   onAuthenticated,
   onOpenPublicTab,
 }: AuthGateProps) {
+  const {t} = useTranslation();
   const [step, setStep] = useState<AuthStep>(
     initialCallbackError?.source === 'email' ? 'otp' : 'login',
   );
@@ -131,7 +134,7 @@ export function AuthGate({
     metadata?: Record<string, unknown>,
   ): Promise<{profile: UserProfile | null; error: string | null}> => {
     if (!supabase) {
-      return {profile: null, error: 'Supabase client is not configured.'};
+      return {profile: null, error: t('Supabase client is not configured.')};
     }
 
     const {data: existingProfile, error: fetchError} = await supabase
@@ -190,14 +193,14 @@ export function AuthGate({
 
     if (!supabase) {
       setErrorMsg(
-        'Supabase publishable key (VITE_SUPABASE_ANON_KEY) is not configured in environment secrets.',
+        t('Supabase publishable key (VITE_SUPABASE_ANON_KEY) is not configured in environment secrets.'),
       );
       return;
     }
 
     const cleanEmail = email.trim();
     if (!cleanEmail || !password) {
-      setErrorMsg('Enter both email address and password.');
+      setErrorMsg(t('Enter both email address and password.'));
       return;
     }
 
@@ -217,7 +220,7 @@ export function AuthGate({
       }
 
       if (!data.user || !data.session) {
-        setErrorMsg('Authentication did not return an active session.');
+        setErrorMsg(t('Authentication did not return an active session.'));
         return;
       }
 
@@ -226,7 +229,7 @@ export function AuthGate({
         setOtpPurpose('signup');
         setOtpCode('');
         setErrorMsg(
-          'Your email is not confirmed yet. Please check your inbox and spam folder, enter the 6-digit code, or resend the confirmation email below.',
+          t('Your email is not confirmed yet. Please check your inbox and spam folder, enter the 6-digit code, or resend the confirmation email below.'),
         );
         setStep('otp');
         return;
@@ -240,13 +243,13 @@ export function AuthGate({
         );
 
       if (profErr || !resolvedProfile) {
-        setErrorMsg(profErr || 'Failed to retrieve your user profile.');
+        setErrorMsg(profErr || t('Failed to retrieve your user profile.'));
         return;
       }
 
       onAuthenticated(data.user.id, resolvedProfile);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Sign-in failed.');
+      setErrorMsg(err instanceof Error ? err.message : t('Sign-in failed.'));
     } finally {
       setLoading(false);
     }
@@ -260,7 +263,7 @@ export function AuthGate({
 
     if (!supabase) {
       setErrorMsg(
-        'Supabase publishable key (VITE_SUPABASE_ANON_KEY) is not configured in environment secrets.',
+        t('Supabase publishable key (VITE_SUPABASE_ANON_KEY) is not configured in environment secrets.'),
       );
       return;
     }
@@ -312,7 +315,7 @@ export function AuthGate({
     setInfoMsg(null);
     if (!supabase) {
       setErrorMsg(
-        'Supabase publishable key (VITE_SUPABASE_ANON_KEY) is not configured in environment secrets.',
+        t('Supabase publishable key (VITE_SUPABASE_ANON_KEY) is not configured in environment secrets.'),
       );
       return;
     }
@@ -353,7 +356,7 @@ export function AuthGate({
 
     if (!supabase) {
       setErrorMsg(
-        'Supabase publishable key (VITE_SUPABASE_ANON_KEY) is not configured in environment secrets.',
+        t('Supabase publishable key (VITE_SUPABASE_ANON_KEY) is not configured in environment secrets.'),
       );
       return;
     }
@@ -365,7 +368,11 @@ export function AuthGate({
     }
 
     if (cooldown > 0) {
-      setErrorMsg(`Please wait ${cooldown}s before requesting another OTP.`);
+      setErrorMsg(
+        t('Please wait {{seconds}}s before requesting another OTP.', {
+          seconds: cooldown,
+        }),
+      );
       return;
     }
 
@@ -412,7 +419,7 @@ export function AuthGate({
 
     if (!supabase) {
       setErrorMsg(
-        'Supabase publishable key (VITE_SUPABASE_ANON_KEY) is not configured in environment secrets.',
+        t('Supabase publishable key (VITE_SUPABASE_ANON_KEY) is not configured in environment secrets.'),
       );
       return;
     }
@@ -631,7 +638,7 @@ export function AuthGate({
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-8">
+      <header className="bg-white border-b border-slate-200 px-3 sm:px-6 py-4 flex items-center justify-between gap-2 sm:gap-8">
         <div className="flex items-center gap-3 shrink-0">
           <img
             src="/assets/aistudio/WhatsApp_Image_2026-11-13_at_9.51.49_PM-removebg-preview_1b7152e3.png"
@@ -649,36 +656,38 @@ export function AuthGate({
             onClick={() => onOpenPublicTab('map')}
             className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Live Map
+            {t('Live Map')}
           </button>
           <button
             type="button"
             onClick={() => onOpenPublicTab('weather')}
             className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Weather
+            {t('Weather')}
           </button>
           <button
             type="button"
             onClick={() => onOpenPublicTab('services')}
             className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            India Helplines
+            {t('India Helplines')}
           </button>
           <button
             type="button"
             onClick={() => onOpenPublicTab('guidelines')}
             className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Safety Guidelines
+            {t('Safety Guidelines')}
           </button>
         </nav>
 
+        <LanguageSelector />
         <a
           href="tel:112"
-          className="px-4 py-2 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors whitespace-nowrap shrink-0"
+          className="px-2 sm:px-4 py-2 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors whitespace-nowrap shrink-0"
         >
-          Dial 112 Emergency
+          <span className="sm:hidden">112</span>
+          <span className="hidden sm:inline">{t('Dial 112 Emergency')}</span>
         </a>
       </header>
 
@@ -691,15 +700,13 @@ export function AuthGate({
               className="w-28 h-28 object-contain mb-4"
             />
             <p className="text-xs font-medium text-sky-700 mb-2">
-              Real-Time Disaster Safety · India Emergency Network
+              {t('Real-Time Disaster Safety · India Emergency Network')}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight leading-tight">
-              Verified Emergency Coordination, Live Weather &amp; Shelter Discovery
+              {t('Verified Emergency Coordination, Live Weather & Shelter Discovery')}
             </h1>
             <p className="mt-3 text-slate-600 text-base leading-relaxed">
-              Sign in instantly with your Google account or a CycloneSafe email account
-              to trigger cloud-logged SOS alerts, submit geo-tagged disaster reports, and
-              manage your family safety directory.
+              {t('Sign in instantly with your Google account or a CycloneSafe email account to trigger cloud-logged SOS alerts, submit geo-tagged disaster reports, and manage your family safety directory.')}
             </p>
           </div>
 
@@ -707,27 +714,23 @@ export function AuthGate({
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-950 space-y-2">
               <div className="flex items-center gap-2 font-semibold">
                 <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>Supabase Publishable Key Required for Cloud Auth &amp; Database</span>
+                <span>{t('Supabase Publishable Key Required for Cloud Auth & Database')}</span>
               </div>
               <p className="text-amber-900 leading-relaxed">
-                Project URL is targeted at{' '}
+                {t('Project URL is targeted at')}{' '}
                 <span className="font-mono text-xs">{SUPABASE_URL}</span>. Set{' '}
                 <span className="font-mono text-xs">VITE_SUPABASE_ANON_KEY</span> in
-                AI Studio Secrets to enable live registration, real Supabase SMTP 6-digit
-                email OTP verification, passwordless OTP login, SOS history, and family
-                safety persistence.
+                {t('AI Studio Secrets to enable live registration, real Supabase SMTP 6-digit email OTP verification, passwordless OTP login, SOS history, and family safety persistence.')}
               </p>
             </div>
           )}
 
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
             <h2 className="font-display text-sm font-semibold text-slate-900">
-              Immediate Public Tools (No Login Required)
+              {t('Immediate Public Tools (No Login Required)')}
             </h2>
             <p className="text-xs text-slate-600">
-              Protected features (SOS logging, Disaster Reporting, Family Safety) stay
-              locked until email OTP verification completes. Public situational tools
-              remain accessible below:
+              {t('Protected features (SOS logging, Disaster Reporting, Family Safety) stay locked until email OTP verification completes. Public situational tools remain accessible below:')}
             </p>
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button
@@ -735,28 +738,28 @@ export function AuthGate({
                 onClick={() => onOpenPublicTab('map')}
                 className="px-3 py-2.5 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg text-left transition-colors cursor-pointer"
               >
-                Open Live Emergency Map
+                {t('Open Live Emergency Map')}
               </button>
               <button
                 type="button"
                 onClick={() => onOpenPublicTab('weather')}
                 className="px-3 py-2.5 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg text-left transition-colors cursor-pointer"
               >
-                Live Open-Meteo Weather
+                {t('Live Open-Meteo Weather')}
               </button>
               <button
                 type="button"
                 onClick={() => onOpenPublicTab('services')}
                 className="px-3 py-2.5 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg text-left transition-colors cursor-pointer"
               >
-                Helplines &amp; Protocols
+                {t('Helplines & Protocols')}
               </button>
               <button
                 type="button"
                 onClick={() => onOpenPublicTab('guidelines')}
                 className="px-3 py-2.5 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg text-left transition-colors cursor-pointer"
               >
-                Safety Guidelines
+                {t('Safety Guidelines')}
               </button>
             </div>
           </div>
@@ -777,7 +780,7 @@ export function AuthGate({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Sign In
+              {t('Sign In')}
             </button>
             <button
               type="button"
@@ -792,7 +795,7 @@ export function AuthGate({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Create Account
+              {t('Create Account')}
             </button>
             <button
               type="button"
@@ -807,7 +810,7 @@ export function AuthGate({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Verify Email OTP
+              {t('Verify Email OTP')}
             </button>
           </div>
 
@@ -815,7 +818,7 @@ export function AuthGate({
             <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs space-y-2">
               <div className="flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{errorMsg}</span>
+                <span>{t(errorMsg)}</span>
               </div>
               {needsEmailConfirmHint && (
                 <button
@@ -829,7 +832,7 @@ export function AuthGate({
                   }}
                   className="ml-6 text-xs font-semibold underline text-red-900 hover:text-red-950 cursor-pointer"
                 >
-                  Open Signup OTP Verification &amp; Resend Code
+                  {t('Open Signup OTP Verification & Resend Code')}
                 </button>
               )}
             </div>
@@ -838,7 +841,7 @@ export function AuthGate({
           {infoMsg && (
             <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{infoMsg}</span>
+              <span>{t(infoMsg)}</span>
             </div>
           )}
 
@@ -852,14 +855,14 @@ export function AuthGate({
               >
                 <GoogleLogoSvg />
                 <span>
-                  {googleLoading ? 'Redirecting to Google...' : 'Continue with Google'}
+                  {googleLoading ? t('Redirecting to Google...') : t('Continue with Google')}
                 </span>
               </button>
 
               <div className="relative flex items-center py-1">
                 <div className="flex-grow border-t border-slate-200" />
                 <span className="shrink mx-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                  or sign in with email
+                  {t('or sign in with email')}
                 </span>
                 <div className="flex-grow border-t border-slate-200" />
               </div>
@@ -878,7 +881,7 @@ export function AuthGate({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Passwordless Email OTP
+                  {t('Passwordless Email OTP')}
                 </button>
                 <button
                   type="button"
@@ -893,19 +896,18 @@ export function AuthGate({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Email &amp; Password
+                  {t('Email & Password')}
                 </button>
               </div>
 
               {loginMethod === 'otp' ? (
                 <form onSubmit={handleSendLoginOtp} className="space-y-4">
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Already registered? Enter your email address to receive a 6-digit
-                    one-time sign-in code via Supabase SMTP.
+                    {t('Already registered? Enter your email address to receive a 6-digit one-time sign-in code via Supabase SMTP.')}
                   </p>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                      Registered Email Address
+                      {t('Registered Email Address')}
                     </label>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -926,17 +928,17 @@ export function AuthGate({
                     className="w-full h-11 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
                   >
                     {loading
-                      ? 'Sending Login OTP...'
+                      ? t('Sending Login OTP...')
                       : cooldown > 0
-                        ? `Wait ${cooldown}s before requesting OTP`
-                        : 'Send 6-Digit Login OTP'}
+                        ? t('Wait {{seconds}}s before requesting OTP', {seconds: cooldown})
+                        : t('Send 6-Digit Login OTP')}
                   </button>
                 </form>
               ) : (
                 <form onSubmit={handlePasswordLogin} className="space-y-4">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                      Email Address
+                      {t('Email Address')}
                     </label>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -954,7 +956,7 @@ export function AuthGate({
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="block text-xs font-medium text-slate-700">
-                        Password
+                        {t('Password')}
                       </label>
                       <button
                         type="button"
@@ -962,7 +964,7 @@ export function AuthGate({
                         disabled={loading || googleLoading}
                         className="text-xs font-medium text-sky-700 hover:text-sky-900 underline cursor-pointer"
                       >
-                        Forgot password?
+                        {t('Forgot password?')}
                       </button>
                     </div>
                     <div className="relative">
@@ -972,7 +974,7 @@ export function AuthGate({
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter your password"
+                        placeholder={t('Enter your password')}
                         className="w-full h-10 pl-10 pr-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
                       />
                     </div>
@@ -983,7 +985,7 @@ export function AuthGate({
                     disabled={loading || googleLoading}
                     className="w-full h-11 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
                   >
-                    {loading ? 'Signing in...' : 'Sign In to Dashboard'}
+                    {loading ? t('Signing in...') : t('Sign In to Dashboard')}
                   </button>
                 </form>
               )}
@@ -1000,14 +1002,14 @@ export function AuthGate({
               >
                 <GoogleLogoSvg />
                 <span>
-                  {googleLoading ? 'Redirecting to Google...' : 'Continue with Google'}
+                  {googleLoading ? t('Redirecting to Google...') : t('Continue with Google')}
                 </span>
               </button>
 
               <div className="relative flex items-center py-0.5">
                 <div className="flex-grow border-t border-slate-200" />
                 <span className="shrink mx-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                  or create account with email
+                  {t('or create account with email')}
                 </span>
                 <div className="flex-grow border-t border-slate-200" />
               </div>
@@ -1015,7 +1017,7 @@ export function AuthGate({
               <form onSubmit={handleRegister} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Full Name
+                  {t('Full Name')}
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -1024,7 +1026,7 @@ export function AuthGate({
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Your full name"
+                    placeholder={t('Your full name')}
                     className="w-full h-10 pl-10 pr-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                 </div>
@@ -1033,7 +1035,7 @@ export function AuthGate({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Email Address
+                    {t('Email Address')}
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -1049,7 +1051,7 @@ export function AuthGate({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Phone Number
+                    {t('Phone Number')}
                   </label>
                   <div className="relative">
                     <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -1068,7 +1070,7 @@ export function AuthGate({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Password (8+ chars)
+                    {t('Password (8+ chars)')}
                   </label>
                   <input
                     type="password"
@@ -1076,13 +1078,13 @@ export function AuthGate({
                     minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password"
+                    placeholder={t('Password')}
                     className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Confirm Password
+                    {t('Confirm Password')}
                   </label>
                   <input
                     type="password"
@@ -1090,7 +1092,7 @@ export function AuthGate({
                     minLength={8}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Confirm password"
+                    placeholder={t('Confirm password')}
                     className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                 </div>
@@ -1101,7 +1103,7 @@ export function AuthGate({
                 disabled={loading || googleLoading}
                 className="w-full h-11 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
               >
-                {loading ? 'Sending Verification OTP...' : 'Register & Send Email OTP'}
+                {loading ? t('Sending Verification OTP...') : t('Register & Send Email OTP')}
               </button>
             </form>
             </div>
@@ -1111,7 +1113,7 @@ export function AuthGate({
             <form onSubmit={handleVerifyOtp} className="space-y-4">
               <div>
                 <span className="block text-xs font-medium text-slate-700 mb-1.5">
-                  OTP Verification Purpose
+                  {t('OTP Verification Purpose')}
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -1126,7 +1128,7 @@ export function AuthGate({
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    New Registration
+                    {t('New Registration')}
                   </button>
                   <button
                     type="button"
@@ -1140,21 +1142,21 @@ export function AuthGate({
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    Existing User Login
+                    {t('Existing User Login')}
                   </button>
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Email Address
+                  {t('Email Address')}
                 </label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email address receiving the OTP"
+                  placeholder={t('Email address receiving the OTP')}
                   className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
               </div>
@@ -1162,7 +1164,7 @@ export function AuthGate({
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <label className="block text-xs font-medium text-slate-700">
-                    6-Digit Email OTP
+                    {t('6-Digit Email OTP')}
                   </label>
                   {otpExpiresIn !== null && (
                     <span
@@ -1175,8 +1177,8 @@ export function AuthGate({
                       }`}
                     >
                       {otpExpiresIn === 0
-                        ? 'Expired (2:00 limit)'
-                        : `Expires in ${formatCountdown(otpExpiresIn)}`}
+                        ? t('Expired (2:00 limit)')
+                        : t('Expires in {{time}}', {time: formatCountdown(otpExpiresIn)})}
                     </span>
                   )}
                 </div>
@@ -1189,14 +1191,13 @@ export function AuthGate({
                     maxLength={8}
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="Enter 6-digit code from your inbox"
+                    placeholder={t('Enter 6-digit code from your inbox')}
                     className="w-full h-10 pl-10 pr-3 text-sm font-mono tracking-widest border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                 </div>
                 {otpExpiresIn === 0 && (
                   <p className="mt-1.5 text-xs text-red-700">
-                    This OTP expired after 2 minutes. Click Resend OTP to receive a new
-                    code.
+                    {t('This OTP expired after 2 minutes. Click Resend OTP to receive a new code.')}
                   </p>
                 )}
               </div>
@@ -1207,7 +1208,7 @@ export function AuthGate({
                   disabled={loading || otpExpiresIn === 0}
                   className="flex-1 h-11 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
                 >
-                  {loading ? 'Verifying...' : 'Verify OTP & Enter Dashboard'}
+                  {loading ? t('Verifying...') : t('Verify OTP & Enter Dashboard')}
                 </button>
                 <button
                   type="button"
@@ -1216,10 +1217,10 @@ export function AuthGate({
                   className="h-11 px-4 border border-slate-300 hover:bg-slate-50 disabled:opacity-50 text-slate-800 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {cooldown > 0
-                    ? `Resend (${cooldown}s)`
+                    ? t('Resend ({{seconds}}s)', {seconds: cooldown})
                     : otpPurpose === 'signup'
-                      ? 'Resend Confirmation'
-                      : 'Resend OTP'}
+                      ? t('Resend Confirmation')
+                      : t('Resend OTP')}
                 </button>
               </div>
             </form>

@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {Phone, ShieldCheck} from 'lucide-react';
 import {INDIA_HELPLINES, SAFETY_PROTOCOLS} from '../lib/location';
 
@@ -7,6 +8,7 @@ interface GuidelinesServicesViewProps {
 }
 
 export function GuidelinesServicesView({mode}: GuidelinesServicesViewProps) {
+  const {t} = useTranslation();
   const [selectedHazard, setSelectedHazard] = useState(SAFETY_PROTOCOLS[0].id);
 
   if (mode === 'services') {
@@ -14,10 +16,10 @@ export function GuidelinesServicesView({mode}: GuidelinesServicesViewProps) {
       <div className="space-y-6">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">
-            Indian Emergency Services &amp; Helplines
+            {t('Indian Emergency Services & Helplines')}
           </h1>
           <p className="text-xs text-slate-600 mt-1">
-            Official toll-free national and state disaster emergency numbers across India.
+            {t('Official toll-free national and state disaster emergency numbers across India.')}
           </p>
         </div>
 
@@ -28,12 +30,12 @@ export function GuidelinesServicesView({mode}: GuidelinesServicesViewProps) {
               className="bg-white border border-slate-200 rounded-xl p-5 flex items-start justify-between gap-4"
             >
               <div>
-                <p className="text-xs font-mono text-slate-500">{h.coverage}</p>
+                <p className="text-xs font-mono text-slate-500">{t(h.coverage)}</p>
                 <h2 className="font-display text-base font-bold text-slate-900 mt-0.5">
-                  {h.service}
+                  {t(h.service)}
                 </h2>
                 <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                  {h.description}
+                  {t(h.description)}
                 </p>
               </div>
               <a
@@ -57,10 +59,10 @@ export function GuidelinesServicesView({mode}: GuidelinesServicesViewProps) {
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-slate-900">
-          Disaster Safety Guidelines
+          {t('Disaster Safety Guidelines')}
         </h1>
         <p className="text-xs text-slate-600 mt-1">
-          Standard NDMA-aligned immediate response actions and household preparedness.
+          {t('Standard NDMA-aligned immediate response actions and household preparedness.')}
         </p>
       </div>
 
@@ -76,7 +78,7 @@ export function GuidelinesServicesView({mode}: GuidelinesServicesViewProps) {
                 : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >
-            {p.hazard}
+            {t(p.hazard)}
           </button>
         ))}
       </div>
@@ -85,7 +87,7 @@ export function GuidelinesServicesView({mode}: GuidelinesServicesViewProps) {
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <div className="flex items-center gap-2 text-slate-900 font-display font-semibold text-base mb-3">
             <ShieldCheck className="w-4 h-4 text-red-600" />
-            <h2>Immediate Response Actions</h2>
+            <h2>{t('Immediate Response Actions')}</h2>
           </div>
           <ul className="space-y-2.5 text-sm text-slate-700">
             {activeProtocol.immediateActions.map((step, idx) => (
@@ -93,7 +95,7 @@ export function GuidelinesServicesView({mode}: GuidelinesServicesViewProps) {
                 <span className="font-mono text-xs font-semibold text-slate-500 mt-0.5">
                   0{idx + 1}.
                 </span>
-                <span>{step}</span>
+                <span>{t(step)}</span>
               </li>
             ))}
           </ul>
@@ -101,7 +103,7 @@ export function GuidelinesServicesView({mode}: GuidelinesServicesViewProps) {
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <h2 className="font-display font-semibold text-base text-slate-900 mb-3">
-            Preparedness Checklist
+            {t('Preparedness Checklist')}
           </h2>
           <ul className="space-y-2.5 text-sm text-slate-700">
             {activeProtocol.preparednessChecklist.map((item, idx) => (
@@ -109,7 +111,7 @@ export function GuidelinesServicesView({mode}: GuidelinesServicesViewProps) {
                 <span className="font-mono text-xs font-semibold text-emerald-700 mt-0.5">
                   0{idx + 1}.
                 </span>
-                <span>{item}</span>
+                <span>{t(item)}</span>
               </li>
             ))}
           </ul>
