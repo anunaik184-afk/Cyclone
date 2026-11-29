@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Gradle cache
+.gradle/
+**/.gradle/
+build/
+**/build/
