@@ -216,8 +216,6 @@
   "Enter the 6-digit numeric OTP sent to your email.": "உங்கள் மின்னஞ்சலுக்கு அனுப்பிய 6 இலக்க OTP-ஐ உள்ளிடவும்.",
   "Your 2-minute OTP has expired. Click Resend OTP to request a new code.": "2 நிமிட OTP காலாவதியானது. புதிய குறியீட்டைப் பெற OTP-ஐ மீண்டும் அனுப்பவும்.",
   "Enter a valid email address before requesting a confirmation email.": "உறுதிப்படுத்தல் மின்னஞ்சலைக் கோருவதற்கு முன் சரியான மின்னஞ்சலை உள்ளிடவும்.",
-  "Google Maps API key is not configured. Ensure": "Google Maps API விசை அமைக்கப்படவில்லை. உறுதிசெய்யவும்",
-  "is set in environment secrets.": "சூழல் ரகசியங்களில் அமைக்கப்பட்டுள்ளதா என்பதை.",
   "Please wait {{seconds}}s before requesting another OTP.": "மற்றொரு OTP-ஐ கோருவதற்கு முன் {{seconds}} விநாடிகள் காத்திருக்கவும்.",
   "Medical Emergency": "மருத்துவ அவசரநிலை",
   "Flood Trapped": "வெள்ளத்தில் சிக்கியவர்",
@@ -400,6 +398,9 @@
   "Address unavailable": "முகவரி கிடைக்கவில்லை",
   "{{distance}} km away": "{{distance}} கி.மீ தொலைவில்",
   "Email": "மின்னஞ்சல்",
-  "Google Maps Platform quota reached. If you are the app owner, visit <0>maps developer site</0> for instructions to update your account.": "Google Maps Platform பயன்பாட்டு வரம்பை எட்டிவிட்டது. நீங்கள் செயலியின் உரிமையாளராக இருந்தால், கணக்கைப் புதுப்பிப்பதற்கான வழிமுறைகளுக்கு <0>Maps டெவலப்பர் தளத்தை</0>ப் பார்வையிடவும்.",
-  "Google Maps failed to load. Check the API key, enabled APIs, billing, and allowed website referrers.": "Google Maps ஏற்றப்படவில்லை. API விசை, இயக்கப்பட்ட API-கள், பில்லிங் மற்றும் அனுமதிக்கப்பட்ட இணையதள referrer-களைச் சரிபார்க்கவும்."
+  "Google Maps API key is missing. Set VITE_GOOGLE_MAPS_API_KEY in your environment to load the map.": "Google Maps API விசை இல்லை. வரைபடத்தை ஏற்ற உங்கள் சூழலில் VITE_GOOGLE_MAPS_API_KEY அமைக்கவும்.",
+  "Google Maps failed to load. Verify the API key, enable the Maps JavaScript API, and check billing and allowed website origins.": "Google Maps ஏற்றப்படவில்லை. API விசையைச் சரிபார்த்து, Maps JavaScript API-ஐ இயக்கி, பில்லிங் மற்றும் அனுமதிக்கப்பட்ட இணையதள origins-ஐச் சரிபார்க்கவும்.",
+  "Unnamed mapped place": "பெயரிடப்படாத வரைபட இடம்",
+  "Searching Google Places...": "Google Places தேடப்படுகிறது...",
+  "Verify facility details locally before travel.": "பயணத்திற்கு முன் வசதி விவரங்களை உள்ளூரில் சரிபார்க்கவும்."
 }

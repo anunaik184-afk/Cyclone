@@ -216,8 +216,6 @@
   "Enter the 6-digit numeric OTP sent to your email.": "നിങ്ങളുടെ ഇമെയിലിൽ ലഭിച്ച 6 അക്ക OTP നൽകുക.",
   "Your 2-minute OTP has expired. Click Resend OTP to request a new code.": "2 മിനിറ്റുള്ള OTP കാലഹരണപ്പെട്ടു. പുതിയ കോഡിനായി OTP വീണ്ടും അയയ്ക്കുക.",
   "Enter a valid email address before requesting a confirmation email.": "സ്ഥിരീകരണ ഇമെയിൽ ആവശ്യപ്പെടുന്നതിന് മുമ്പ് സാധുവായ ഇമെയിൽ നൽകുക.",
-  "Google Maps API key is not configured. Ensure": "Google Maps API കീ ക്രമീകരിച്ചിട്ടില്ല. ഉറപ്പാക്കുക",
-  "is set in environment secrets.": "പരിസ്ഥിതി രഹസ്യങ്ങളിൽ സജ്ജമാക്കിയിട്ടുണ്ടെന്ന്.",
   "Please wait {{seconds}}s before requesting another OTP.": "മറ്റൊരു OTP ആവശ്യപ്പെടുന്നതിന് മുമ്പ് {{seconds}} സെക്കൻഡ് കാത്തിരിക്കുക.",
   "Medical Emergency": "വൈദ്യ അടിയന്തരാവസ്ഥ",
   "Flood Trapped": "വെള്ളപ്പൊക്കത്തിൽ കുടുങ്ങി",
@@ -400,6 +398,9 @@
   "Address unavailable": "വിലാസം ലഭ്യമല്ല",
   "{{distance}} km away": "{{distance}} കി.മീ അകലെ",
   "Email": "ഇമെയിൽ",
-  "Google Maps Platform quota reached. If you are the app owner, visit <0>maps developer site</0> for instructions to update your account.": "Google Maps Platform ക്വാട്ട പരിധി എത്തിയിരിക്കുന്നു. ആപ്പിന്റെ ഉടമയാണെങ്കിൽ അക്കൗണ്ട് പുതുക്കാനുള്ള നിർദ്ദേശങ്ങൾക്ക് <0>Maps ഡെവലപ്പർ സൈറ്റ്</0> സന്ദർശിക്കുക.",
-  "Google Maps failed to load. Check the API key, enabled APIs, billing, and allowed website referrers.": "Google Maps ലോഡ് ആയില്ല. API കീ, പ്രവർത്തനക്ഷമമാക്കിയ API-കൾ, ബില്ലിംഗ്, അനുവദിച്ച വെബ്‌സൈറ്റ് റഫററുകൾ എന്നിവ പരിശോധിക്കുക."
+  "Google Maps API key is missing. Set VITE_GOOGLE_MAPS_API_KEY in your environment to load the map.": "Google Maps API കീ ലഭ്യമല്ല. മാപ്പ് ലോഡ് ചെയ്യാൻ നിങ്ങളുടെ പരിസ്ഥിതിയിൽ VITE_GOOGLE_MAPS_API_KEY സജ്ജമാക്കുക.",
+  "Google Maps failed to load. Verify the API key, enable the Maps JavaScript API, and check billing and allowed website origins.": "Google Maps ലോഡ് ചെയ്യാനായില്ല. API കീ പരിശോധിക്കുക, Maps JavaScript API പ്രവർത്തനക്ഷമമാക്കുക, ബില്ലിംഗും അനുവദിച്ച വെബ്‌സൈറ്റ് ഓറിജിനുകളും പരിശോധിക്കുക.",
+  "Unnamed mapped place": "പേരില്ലാത്ത മാപ്പ് ചെയ്ത സ്ഥലം",
+  "Searching Google Places...": "Google Places തിരയുന്നു...",
+  "Verify facility details locally before travel.": "യാത്രയ്ക്ക് മുമ്പ് സ്ഥാപനത്തിന്റെ വിവരങ്ങൾ പ്രാദേശികമായി സ്ഥിരീകരിക്കുക."
 }

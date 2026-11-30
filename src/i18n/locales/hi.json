@@ -216,8 +216,6 @@
   "Enter the 6-digit numeric OTP sent to your email.": "आपके ईमेल पर भेजा गया 6-अंकीय OTP दर्ज करें।",
   "Your 2-minute OTP has expired. Click Resend OTP to request a new code.": "आपका 2 मिनट वाला OTP समाप्त हो गया। नया कोड पाने के लिए OTP फिर भेजें।",
   "Enter a valid email address before requesting a confirmation email.": "पुष्टि ईमेल माँगने से पहले मान्य ईमेल पता दर्ज करें।",
-  "Google Maps API key is not configured. Ensure": "Google Maps API कुंजी कॉन्फ़िगर नहीं है। सुनिश्चित करें कि",
-  "is set in environment secrets.": "इसे पर्यावरण रहस्यों में सेट किया गया है।",
   "Please wait {{seconds}}s before requesting another OTP.": "दूसरा OTP माँगने से पहले {{seconds}} सेकंड प्रतीक्षा करें।",
   "Medical Emergency": "चिकित्सा आपातकाल",
   "Flood Trapped": "बाढ़ में फँसे",
@@ -400,6 +398,9 @@
   "Address unavailable": "पता उपलब्ध नहीं है",
   "{{distance}} km away": "{{distance}} किमी दूर",
   "Email": "ईमेल",
-  "Google Maps Platform quota reached. If you are the app owner, visit <0>maps developer site</0> for instructions to update your account.": "Google Maps Platform की कोटा सीमा पूरी हो गई है। यदि आप ऐप के स्वामी हैं, तो खाता अपडेट करने के निर्देशों के लिए <0>Maps डेवलपर साइट</0> पर जाएँ।",
-  "Google Maps failed to load. Check the API key, enabled APIs, billing, and allowed website referrers.": "Google Maps लोड नहीं हो सका। API कुंजी, सक्रिय API, बिलिंग और अनुमत वेबसाइट रेफ़रर जाँचें।"
+  "Google Maps API key is missing. Set VITE_GOOGLE_MAPS_API_KEY in your environment to load the map.": "Google Maps API कुंजी उपलब्ध नहीं है। मानचित्र लोड करने के लिए अपने वातावरण में VITE_GOOGLE_MAPS_API_KEY सेट करें।",
+  "Google Maps failed to load. Verify the API key, enable the Maps JavaScript API, and check billing and allowed website origins.": "Google Maps लोड नहीं हो सका। API कुंजी सत्यापित करें, Maps JavaScript API सक्षम करें और बिलिंग तथा अनुमत वेबसाइट origins जाँचें।",
+  "Unnamed mapped place": "अज्ञात मानचित्रित स्थान",
+  "Searching Google Places...": "Google Places खोजे जा रहे हैं...",
+  "Verify facility details locally before travel.": "यात्रा से पहले सुविधा के विवरण की स्थानीय रूप से पुष्टि करें।"
 }

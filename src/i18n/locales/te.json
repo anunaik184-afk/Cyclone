@@ -216,8 +216,6 @@
   "Enter the 6-digit numeric OTP sent to your email.": "మీ ఇమెయిల్‌కు పంపిన 6 అంకెల OTPని నమోదు చేయండి.",
   "Your 2-minute OTP has expired. Click Resend OTP to request a new code.": "మీ 2 నిమిషాల OTP గడువు ముగిసింది. కొత్త కోడ్ కోసం OTPని మళ్లీ పంపండి.",
   "Enter a valid email address before requesting a confirmation email.": "నిర్ధారణ ఇమెయిల్ కోరే ముందు చెల్లుబాటు అయ్యే ఇమెయిల్‌ను నమోదు చేయండి.",
-  "Google Maps API key is not configured. Ensure": "Google Maps API కీ కాన్ఫిగర్ చేయలేదు. నిర్ధారించండి",
-  "is set in environment secrets.": "పర్యావరణ రహస్యాలలో సెట్ చేయబడిందని.",
   "Please wait {{seconds}}s before requesting another OTP.": "మరో OTP కోసం అభ్యర్థించే ముందు {{seconds}} సెకన్లు వేచి ఉండండి.",
   "Medical Emergency": "వైద్య అత్యవసర పరిస్థితి",
   "Flood Trapped": "వరదలో చిక్కుకున్నారు",
@@ -400,6 +398,9 @@
   "Address unavailable": "చిరునామా అందుబాటులో లేదు",
   "{{distance}} km away": "{{distance}} కి.మీ దూరంలో",
   "Email": "ఇమెయిల్",
-  "Google Maps Platform quota reached. If you are the app owner, visit <0>maps developer site</0> for instructions to update your account.": "Google Maps Platform కోటా పరిమితి చేరుకుంది. మీరు యాప్ యజమాని అయితే, ఖాతాను నవీకరించే సూచనల కోసం <0>Maps డెవలపర్ సైట్</0>ను సందర్శించండి.",
-  "Google Maps failed to load. Check the API key, enabled APIs, billing, and allowed website referrers.": "Google Maps లోడ్ కాలేదు. API కీ, ప్రారంభించిన APIలు, బిల్లింగ్ మరియు అనుమతించిన వెబ్‌సైట్ referrerలను తనిఖీ చేయండి."
+  "Google Maps API key is missing. Set VITE_GOOGLE_MAPS_API_KEY in your environment to load the map.": "Google Maps API కీ అందుబాటులో లేదు. మ్యాప్‌ను లోడ్ చేయడానికి మీ వాతావరణంలో VITE_GOOGLE_MAPS_API_KEY సెట్ చేయండి.",
+  "Google Maps failed to load. Verify the API key, enable the Maps JavaScript API, and check billing and allowed website origins.": "Google Maps లోడ్ కాలేదు. API కీని ధృవీకరించండి, Maps JavaScript APIని ప్రారంభించండి, బిల్లింగ్ మరియు అనుమతించిన వెబ్‌సైట్ ఆరిజిన్‌లను తనిఖీ చేయండి.",
+  "Unnamed mapped place": "పేరు లేని మ్యాప్ స్థలం",
+  "Searching Google Places...": "Google Places శోధిస్తోంది...",
+  "Verify facility details locally before travel.": "ప్రయాణానికి ముందు సౌకర్య వివరాలను స్థానికంగా నిర్ధారించండి."
 }

@@ -163,8 +163,6 @@
   "Enter the 6-digit numeric OTP sent to your email.": "ನಿಮ್ಮ ಇಮೇಲ್‌ಗೆ ಕಳುಹಿಸಿದ 6-ಅಂಕಿಯ OTP ನಮೂದಿಸಿ.",
   "Your 2-minute OTP has expired. Click Resend OTP to request a new code.": "ನಿಮ್ಮ 2 ನಿಮಿಷದ OTP ಅವಧಿ ಮುಗಿದಿದೆ. ಹೊಸ ಕೋಡ್‌ಗಾಗಿ OTP ಮರುಕಳುಹಿಸಿ ಒತ್ತಿ.",
   "Enter a valid email address before requesting a confirmation email.": "ದೃಢೀಕರಣ ಇಮೇಲ್ ಕೇಳುವ ಮೊದಲು ಮಾನ್ಯ ಇಮೇಲ್ ವಿಳಾಸ ನಮೂದಿಸಿ.",
-  "Google Maps API key is not configured. Ensure": "Google Maps API ಕೀ ಹೊಂದಿಸಲಾಗಿಲ್ಲ. ಖಚಿತಪಡಿಸಿ",
-  "is set in environment secrets.": "ಪರಿಸರ ರಹಸ್ಯಗಳಲ್ಲಿ ಹೊಂದಿಸಲಾಗಿದೆ.",
   "Please wait {{seconds}}s before requesting another OTP.": "ಮತ್ತೊಂದು OTP ಕೇಳುವ ಮೊದಲು {{seconds}} ಸೆಕೆಂಡು ಕಾಯಿರಿ.",
   "Medical Emergency": "ವೈದ್ಯಕೀಯ ತುರ್ತು ಪರಿಸ್ಥಿತಿ",
   "Flood Trapped": "ಪ್ರವಾಹದಲ್ಲಿ ಸಿಲುಕಿರುವುದು",
@@ -400,6 +398,9 @@
   "Address unavailable": "ವಿಳಾಸ ಲಭ್ಯವಿಲ್ಲ",
   "{{distance}} km away": "{{distance}} ಕಿಮೀ ದೂರ",
   "Email": "ಇಮೇಲ್",
-  "Google Maps Platform quota reached. If you are the app owner, visit <0>maps developer site</0> for instructions to update your account.": "Google Maps Platform ಕೋಟಾ ಮೀರಿದೆ. ನೀವು ಆಪ್ ಮಾಲೀಕರಾಗಿದ್ದರೆ, ಖಾತೆ ನವೀಕರಣ ಸೂಚನೆಗಳಿಗಾಗಿ <0>Maps Developer ಸೈಟ್</0>ಗೆ ಭೇಟಿ ನೀಡಿ.",
-  "Google Maps failed to load. Check the API key, enabled APIs, billing, and allowed website referrers.": "Google Maps ಲೋಡ್ ಆಗಲಿಲ್ಲ. API ಕೀ, ಸಕ್ರಿಯ APIಗಳು, ಬಿಲ್ಲಿಂಗ್ ಮತ್ತು ಅನುಮತಿಸಲಾದ ವೆಬ್‌ಸೈಟ್ ರೆಫರರ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಿ."
+  "Google Maps API key is missing. Set VITE_GOOGLE_MAPS_API_KEY in your environment to load the map.": "Google Maps API ಕೀ ಲಭ್ಯವಿಲ್ಲ. ನಕ್ಷೆಯನ್ನು ಲೋಡ್ ಮಾಡಲು ನಿಮ್ಮ ಪರಿಸರದಲ್ಲಿ VITE_GOOGLE_MAPS_API_KEY ಹೊಂದಿಸಿ.",
+  "Google Maps failed to load. Verify the API key, enable the Maps JavaScript API, and check billing and allowed website origins.": "Google Maps ಲೋಡ್ ಆಗಲಿಲ್ಲ. API ಕೀ ಪರಿಶೀಲಿಸಿ, Maps JavaScript API ಸಕ್ರಿಯಗೊಳಿಸಿ ಮತ್ತು ಬಿಲ್ಲಿಂಗ್ ಹಾಗೂ ಅನುಮತಿಸಲಾದ ವೆಬ್‌ಸೈಟ್ ಮೂಲಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.",
+  "Unnamed mapped place": "ಹೆಸರಿಲ್ಲದ ನಕ್ಷೆ ಸ್ಥಳ",
+  "Searching Google Places...": "Google Places ಹುಡುಕಲಾಗುತ್ತಿದೆ...",
+  "Verify facility details locally before travel.": "ಪ್ರಯಾಣಿಸುವ ಮೊದಲು ಸೌಲಭ್ಯದ ವಿವರಗಳನ್ನು ಸ್ಥಳೀಯವಾಗಿ ಪರಿಶೀಲಿಸಿ."
 }

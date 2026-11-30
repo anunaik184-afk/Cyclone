@@ -20,7 +20,8 @@ Weather information is for situational awareness and does not replace official a
 
 - **Account access:** Supabase email verification and passwordless email OTP sign-in, with Google sign-in available when configured.
 - **Live location:** GPS location status and location-aware tools, subject to browser or device permission.
-- **Emergency map:** Google Maps-based map and nearby-place discovery, including hospitals and shelters. A Google Maps API key is required.
+- **Emergency map:** Google Maps JavaScript API with browser GPS controls. Nearby hospitals, clinics, emergency/cyclone shelters, police/fire stations, and disaster relief centres are searched through Google Places API (New); no sample or generated locations are added.
+- **Directions:** Driving routes are requested from OSRM and drawn on the map.
 - **Weather:** Current conditions and hourly and seven-day forecasts from Open-Meteo for the available GPS location.
 - **SOS alerts:** Submit and review account-associated emergency alerts, including emergency details and location.
 - **Disaster reporting:** Submit geotagged incident reports with descriptions and optional photo uploads.
@@ -40,7 +41,9 @@ Weather information is for situational awareness and does not replace official a
 - Tailwind CSS for styling
 - Express and Node.js for the local web server and health endpoint
 - Supabase Auth, PostgreSQL, Row Level Security (RLS), and Storage
-- Google Maps Platform and Places API
+- Google Maps JavaScript API via `@vis.gl/react-google-maps`
+- Google Places API (New) for nearby emergency-place searches
+- OSRM routing service for driving directions
 - Open-Meteo weather data
 - i18next and react-i18next for localization
 - Lucide React for interface icons
@@ -88,7 +91,7 @@ Cyclone/
 - npm
 - Git
 - Internet access for Supabase, Google Maps/Places, and Open-Meteo integrations
-- A Supabase project and Google Maps API key for the corresponding live features
+- A Supabase project and Google Maps JavaScript API key for the live map
 
 ### Android application
 
@@ -138,12 +141,12 @@ The web application reads the following variables. Replace the generic placehold
 | --- | --- |
 | `VITE_SUPABASE_URL` | URL of the Supabase project used by the web client. |
 | `VITE_SUPABASE_ANON_KEY` | Supabase publishable/anonymous client key. Never use a service-role or secret key in the browser. |
-| `VITE_GOOGLE_MAPS_API_KEY` | Browser key for the Google Maps and Places features. Restrict it to the required APIs and your site origins. |
+| `VITE_GOOGLE_MAPS_API_KEY` | Browser-restricted Google Maps JavaScript API key used to load the web map. |
 | `APP_URL` | Deployment URL reference included in the example template; the web client does not read this variable. Development auth callbacks use the current browser origin. |
 
 For deployments that need an explicit production authentication callback URL, the application also recognizes `VITE_PUBLIC_SITE_URL`. Set it through the deployment environment when needed and add the corresponding URL to the Supabase Auth redirect allowlist.
 
-The supplied `.env.example` contains placeholders only. Do not publish the contents of your local `.env` file. Google Maps keys are delivered to the browser, so apply provider-side API and referrer restrictions.
+The supplied `.env.example` contains placeholders only. Do not publish the contents of your local `.env` file. The web map uses Google Maps and Google Places API (New); nearby results are searched around the current GPS location and browser location works through the device's geolocation permission. Places that are not returned by the API are not substituted with sample data.
 
 ## 9. Run the Project Locally
 
@@ -166,7 +169,7 @@ npm run lint
 1. Open the `android/` directory in Android Studio.
 2. Copy `android/local.properties.example` to `android/local.properties`.
 3. Set `sdk.dir`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `MAPS_API_KEY` in that local file, using your own SDK path and provider configuration.
-4. Configure Supabase Auth and Google Maps/Places for Android as needed, then select an emulator or device and run the app from Android Studio.
+4. Configure Supabase Auth and Google Maps/Places for the native Android client as needed, then select an emulator or device and run the app from Android Studio.
 
 Do not put a Supabase service-role key in the Android application. Client applications should use only the appropriate publishable/anonymous key and rely on the configured RLS policies.
 
@@ -193,7 +196,7 @@ The Android client can be built from Android Studio using the project's Gradle c
 3. In the Supabase SQL Editor, run [`supabase/schema.sql`](./supabase/schema.sql). The script creates or updates the application's tables, applies authenticated-user RLS policies, configures the private `disaster-reports` Storage bucket and its policies, and reloads the PostgREST schema.
 4. In Supabase Authentication, configure email verification/OTP delivery. Configure custom SMTP if required by your project so verification messages can be delivered reliably.
 5. If Google sign-in is desired, enable and configure the Google provider in Supabase Authentication. Register the local and deployed callback URLs in the Supabase redirect allowlist and the Google OAuth configuration.
-6. Configure Google Maps and Places APIs and supply a restricted browser key to `VITE_GOOGLE_MAPS_API_KEY`.
+6. Enable the Google Maps JavaScript API and Places API (New), configure billing and allowed website origins, and supply a browser-restricted key as `VITE_GOOGLE_MAPS_API_KEY`. The separate native Android client continues to use its Android Maps/Places configuration.
 
 The schema includes `profiles`, `family_members`, `emergency_contacts`, `sos_alerts`, `disaster_reports`, and `user_settings`. The data policies scope access to the authenticated user. Disaster report photos are stored in the private `disaster-reports` bucket under user-scoped paths.
 
@@ -210,6 +213,6 @@ CycloneSafe supports:
 
 ## Additional Notes for Demonstrations
 
-- GPS, Google Maps/Places, Supabase authentication, and photo storage depend on permissions, provider configuration, network access, and valid project credentials.
+- GPS, Google Maps and Places API results, Supabase authentication, and photo storage depend on permissions, provider configuration, network access, and valid project credentials.
 - Forecasts are informational and should not be presented as official disaster warnings.
 - Never include actual passwords, publishable keys, OAuth secrets, or other credentials in a public presentation or repository.

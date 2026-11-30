@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {APIProvider} from '@vis.gl/react-google-maps';
-import {Trans, useTranslation} from 'react-i18next';
+import {useTranslation} from 'react-i18next';
 import {
   AlertTriangle,
   BookOpen,
@@ -55,12 +55,26 @@ type TranslationMessage = {
   values?: Record<string, string | number>;
 };
 
-const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
+const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
 
 export default function App() {
   const {t, i18n} = useTranslation();
-  const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [mapsLoadFailed, setMapsLoadFailed] = useState(false);
+
+  const handleMapsLoadError = useCallback(() => {
+    setMapsLoadFailed(true);
+  }, []);
+
+  const handleMapsLoaded = useCallback(() => {
+    setMapsLoadFailed(false);
+  }, []);
+
+  useEffect(() => {
+    const handleAuthorizationFailure = () => setMapsLoadFailed(true);
+    window.addEventListener('gmp-auth-failure', handleAuthorizationFailure);
+    return () =>
+      window.removeEventListener('gmp-auth-failure', handleAuthorizationFailure);
+  }, []);
 
   // Auth & Profile state
   const [authReady, setAuthReady] = useState(false);
@@ -103,25 +117,6 @@ export default function App() {
   const [settingsNotice, setSettingsNotice] = useState<
     TranslationMessage | string | null
   >(null);
-
-  const handleMapsLoadError = useCallback(() => {
-    setMapsLoadFailed(true);
-  }, []);
-  const handleMapsLoaded = useCallback(() => {
-    setMapsLoadFailed(false);
-  }, []);
-
-  useEffect(() => {
-    const handler = () => setQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', handler);
-    return () => window.removeEventListener('gmp-quota-exceeded', handler);
-  }, []);
-
-  useEffect(() => {
-    const handler = () => setMapsLoadFailed(true);
-    window.addEventListener('gmp-auth-failure', handler);
-    return () => window.removeEventListener('gmp-auth-failure', handler);
-  }, []);
 
   // Load authenticated Supabase session & profile (Email-verified or Google OAuth)
   const syncSession = useCallback(async () => {
@@ -475,30 +470,31 @@ export default function App() {
   };
 
   const renderMapWrapper = (cat: EmergencyCategory) => {
-    if (!MAPS_API_KEY) {
+    if (!GOOGLE_MAPS_API_KEY) {
       return (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-sm text-amber-950">
-          {t('Google Maps API key is not configured. Ensure')}{' '}
-          <span className="font-mono text-xs">VITE_GOOGLE_MAPS_API_KEY</span>{' '}
-          {t('is set in environment secrets.')}
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950"
+        >
+          {t('Google Maps API key is missing. Set VITE_GOOGLE_MAPS_API_KEY in your environment to load the map.')}
         </div>
       );
     }
+
     if (mapsLoadFailed) {
       return (
         <div
           role="alert"
-          className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-sm text-amber-950"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950"
         >
-          {t(
-            'Google Maps failed to load. Check the API key, enabled APIs, billing, and allowed website referrers.',
-          )}
+          {t('Google Maps failed to load. Verify the API key, enable the Maps JavaScript API, and check billing and allowed website origins.')}
         </div>
       );
     }
+
     return (
       <APIProvider
-        apiKey={MAPS_API_KEY}
+        apiKey={GOOGLE_MAPS_API_KEY}
         language={i18n.resolvedLanguage || 'en'}
         region="IN"
         onError={handleMapsLoadError}
@@ -528,24 +524,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {quotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-          <Trans
-            i18nKey="Google Maps Platform quota reached. If you are the app owner, visit <0>maps developer site</0> for instructions to update your account."
-            components={{
-              0: (
-                <a
-                  href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline font-semibold text-amber-950 hover:text-amber-800"
-                />
-              ),
-            }}
-          />
-        </div>
-      )}
-
       {!userId ? (
         publicTab === 'auth' ? (
           <AuthGate
