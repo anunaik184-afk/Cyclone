@@ -720,7 +720,7 @@ export default function App() {
           </aside>
 
           {/* Main Content Viewport */}
-          <div className="flex-1 flex flex-col min-w-0 pb-16 lg:pb-0">
+          <div className="flex-1 flex flex-col min-w-0 lg:pb-0 mobile-nav-spacer">
             <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-2 text-xs text-slate-600 min-w-0">
                 <img
@@ -751,7 +751,7 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                 <LanguageSelector />
                 <button
                   type="button"
@@ -773,17 +773,17 @@ export default function App() {
 
             <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
               {activeTab === 'dashboard' && (
-                <div className="space-y-6">
+                <div className="space-y-5 sm:space-y-6">
                   {/* Hero Welcome + Primary SOS Action */}
-                  <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                  <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
                     <div className="space-y-1.5">
                       <p className="text-xs font-medium text-slate-500">
                         {t('Verified Session · India Emergency Preparedness')}
                       </p>
-                      <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
+                      <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 break-words">
                         {t('Welcome')}, {profile?.full_name || t('Responder')}
                       </h1>
-                      <p className="text-xs font-mono text-slate-600 tabular-nums">
+                      <p className="text-xs font-mono text-slate-600 tabular-nums break-all">
                         {gps.status === 'ready' && gps.lat !== null && gps.lng !== null
                           ? `${t('Live GPS')}: ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)} (±${Math.round(gps.accuracyMeters ?? 0)}m)`
                           : gps.errorMessage
@@ -792,11 +792,11 @@ export default function App() {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    <div className="flex w-full flex-col sm:w-auto sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
                       <button
                         type="button"
                         onClick={requestGps}
-                        className="inline-flex items-center gap-1.5 px-4 py-3 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-900 rounded-xl cursor-pointer whitespace-nowrap"
+                        className="inline-flex justify-center items-center gap-1.5 px-4 py-3 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-900 rounded-xl cursor-pointer sm:whitespace-nowrap"
                       >
                         <RefreshCw className="w-4 h-4" />
                         <span>{t('Refresh GPS')}</span>
@@ -804,7 +804,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setActiveTab('sos')}
-                        className="inline-flex items-center gap-2 px-6 py-3 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-xl shadow-xs cursor-pointer whitespace-nowrap"
+                        className="inline-flex justify-center items-center gap-2 px-4 sm:px-6 py-3 bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs cursor-pointer sm:whitespace-nowrap"
                       >
                         <ShieldAlert className="w-5 h-5" />
                         <span>{t('TRIGGER SOS EMERGENCY')}</span>
@@ -828,7 +828,7 @@ export default function App() {
                   )}
 
                   {/* Weather & Alert Threshold Row */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                     <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3">
                       <div>
                         <div className="flex items-center justify-between">
@@ -845,11 +845,11 @@ export default function App() {
                         </div>
                         {weather ? (
                           <div className="mt-3">
-                            <p className="font-display text-2xl font-bold text-slate-900 tabular-nums">
+                            <p className="font-display text-xl sm:text-2xl font-bold text-slate-900 tabular-nums break-words">
                               {weather.temperatureC.toFixed(1)}°C ·{' '}
                               {t(weather.conditionLabel)}
                             </p>
-                            <p className="text-xs text-slate-600 mt-1 font-mono tabular-nums">
+                            <p className="text-xs text-slate-600 mt-1 font-mono tabular-nums break-words">
                               {t('Feels')} {weather.feelsLikeC.toFixed(1)}°C · {t('Humidity')}{' '}
                               {weather.humidityPercent}% · {t('Wind')}{' '}
                               {weather.windSpeedKmh.toFixed(1)} km/h · {t('Rain')}{' '}
@@ -895,11 +895,11 @@ export default function App() {
                   </div>
 
                   {/* Quick Navigation Grid (Every item opens its real screen) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                     <button
                       type="button"
                       onClick={() => openMapWithCategory('hospital')}
-                      className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 text-left transition-colors cursor-pointer"
+                      className="min-h-32 bg-white border border-slate-200 hover:border-slate-400 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded-xl p-4 text-left transition-colors cursor-pointer"
                     >
                       <MapPin className="w-5 h-5 text-slate-900 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
@@ -913,7 +913,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => openMapWithCategory('hospital')}
-                      className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 text-left transition-colors cursor-pointer"
+                      className="min-h-32 bg-white border border-slate-200 hover:border-slate-400 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded-xl p-4 text-left transition-colors cursor-pointer"
                     >
                       <Hospital className="w-5 h-5 text-red-600 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
@@ -927,7 +927,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => openMapWithCategory('emergency_shelter')}
-                      className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 text-left transition-colors cursor-pointer"
+                      className="min-h-32 bg-white border border-slate-200 hover:border-slate-400 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded-xl p-4 text-left transition-colors cursor-pointer"
                     >
                       <Tent className="w-5 h-5 text-amber-600 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
@@ -941,7 +941,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('family')}
-                      className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 text-left transition-colors cursor-pointer"
+                      className="min-h-32 bg-white border border-slate-200 hover:border-slate-400 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded-xl p-4 text-left transition-colors cursor-pointer"
                     >
                       <Users className="w-5 h-5 text-slate-900 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
@@ -955,7 +955,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('report')}
-                      className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 text-left transition-colors cursor-pointer"
+                      className="min-h-32 bg-white border border-slate-200 hover:border-slate-400 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded-xl p-4 text-left transition-colors cursor-pointer"
                     >
                       <FileWarning className="w-5 h-5 text-slate-900 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
@@ -969,7 +969,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('guidelines')}
-                      className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 text-left transition-colors cursor-pointer"
+                      className="min-h-32 bg-white border border-slate-200 hover:border-slate-400 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded-xl p-4 text-left transition-colors cursor-pointer"
                     >
                       <BookOpen className="w-5 h-5 text-slate-900 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
@@ -983,7 +983,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('services')}
-                      className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 text-left transition-colors cursor-pointer"
+                      className="min-h-32 bg-white border border-slate-200 hover:border-slate-400 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded-xl p-4 text-left transition-colors cursor-pointer"
                     >
                       <PhoneCall className="w-5 h-5 text-red-600 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
@@ -997,7 +997,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('weather')}
-                      className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 text-left transition-colors cursor-pointer"
+                      className="min-h-32 bg-white border border-slate-200 hover:border-slate-400 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded-xl p-4 text-left transition-colors cursor-pointer"
                     >
                       <CloudSun className="w-5 h-5 text-sky-600 mb-2" />
                       <p className="font-display text-sm font-semibold text-slate-900">
@@ -1120,8 +1120,8 @@ export default function App() {
             </main>
           </div>
 
-          {/* Mobile Bottom Navigation (within 15% sticky height cap) */}
-          <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 h-14">
+          {/* Mobile and tablet navigation */}
+          <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 flex overflow-x-auto mobile-bottom-nav">
             {(
               [
                 {id: 'dashboard', label: t('Home'), icon: Home},
@@ -1129,6 +1129,10 @@ export default function App() {
                 {id: 'sos', label: 'SOS', icon: ShieldAlert},
                 {id: 'weather', label: t('Weather'), icon: CloudSun},
                 {id: 'family', label: t('Family Safety'), icon: Users},
+                {id: 'report', label: t('Disaster Reports'), icon: FileWarning},
+                {id: 'guidelines', label: t('Safety Guidelines'), icon: BookOpen},
+                {id: 'services', label: t('Emergency Helplines'), icon: PhoneCall},
+                {id: 'settings', label: t('Settings'), icon: Settings},
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -1138,7 +1142,8 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex flex-col items-center justify-center text-[10px] font-semibold cursor-pointer ${
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-w-[4.5rem] flex-1 flex-col items-center justify-center px-1 text-[10px] font-semibold cursor-pointer ${
                     active
                       ? item.id === 'sos'
                         ? 'text-red-600'
@@ -1147,7 +1152,7 @@ export default function App() {
                   }`}
                 >
                   <Icon className="w-4 h-4 mb-0.5" />
-                  <span>{item.label}</span>
+                  <span className="max-w-[4.5rem] truncate">{item.label}</span>
                 </button>
               );
             })}
