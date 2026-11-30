@@ -10,10 +10,8 @@ import {
 
 test('getAuthRedirectUrl formats CycloneSafe redirect URL cleanly', () => {
   assert.equal(
-    getAuthRedirectUrl(
-      'https://ais-dev-naxyih2iwpq2l2wvok3l5u-26996559413.asia-east1.run.app/',
-    ),
-    'https://ais-dev-naxyih2iwpq2l2wvok3l5u-26996559413.asia-east1.run.app',
+    getAuthRedirectUrl('http://localhost:3000/'),
+    'http://localhost:3000',
   );
 });
 
@@ -82,7 +80,7 @@ test('formatSupabaseAuthError handles invalid/expired confirmation links and rat
 
 test('parseConfirmationCallbackFromUrl distinguishes Google OAuth cancellation/errors vs email confirmation links', () => {
   const oauthCancelled = parseConfirmationCallbackFromUrl(
-    'https://ais-pre-naxyih2iwpq2l2wvok3l5u-26996559413.asia-east1.run.app/?error=access_denied&error_description=User+denied+access',
+    'http://localhost:3000/?error=access_denied&error_description=User+denied+access',
   );
   assert.equal(oauthCancelled.kind, 'error');
   if (oauthCancelled.kind === 'error') {
@@ -91,7 +89,7 @@ test('parseConfirmationCallbackFromUrl distinguishes Google OAuth cancellation/e
   }
 
   const oauthConfigErr = parseConfirmationCallbackFromUrl(
-    'https://ais-dev-naxyih2iwpq2l2wvok3l5u-26996559413.asia-east1.run.app/?error=server_error&error_description=Unable+to+exchange+oauth+code',
+    'http://localhost:3000/?error=server_error&error_description=Unable+to+exchange+oauth+code',
   );
   assert.equal(oauthConfigErr.kind, 'error');
   if (oauthConfigErr.kind === 'error') {
@@ -100,7 +98,7 @@ test('parseConfirmationCallbackFromUrl distinguishes Google OAuth cancellation/e
   }
 
   const errHash = parseConfirmationCallbackFromUrl(
-    'https://ais-pre-naxyih2iwpq2l2wvok3l5u-26996559413.asia-east1.run.app/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
+    'http://localhost:3000/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
   );
   assert.equal(errHash.kind, 'error');
   if (errHash.kind === 'error') {
@@ -109,7 +107,7 @@ test('parseConfirmationCallbackFromUrl distinguishes Google OAuth cancellation/e
   }
 
   const tokenHash = parseConfirmationCallbackFromUrl(
-    'https://ais-dev-naxyih2iwpq2l2wvok3l5u-26996559413.asia-east1.run.app/?token_hash=th_123&type=signup',
+    'http://localhost:3000/?token_hash=th_123&type=signup',
   );
   assert.deepEqual(tokenHash, {
     kind: 'token_hash',
@@ -118,17 +116,17 @@ test('parseConfirmationCallbackFromUrl distinguishes Google OAuth cancellation/e
   });
 
   const codeRes = parseConfirmationCallbackFromUrl(
-    'https://ais-dev-naxyih2iwpq2l2wvok3l5u-26996559413.asia-east1.run.app/?code=pkce_code_456',
+    'http://localhost:3000/?code=pkce_code_456',
   );
   assert.deepEqual(codeRes, {kind: 'code', code: 'pkce_code_456'});
 
   const implicitRes = parseConfirmationCallbackFromUrl(
-    'https://ais-dev-naxyih2iwpq2l2wvok3l5u-26996559413.asia-east1.run.app/#access_token=jwt123&type=signup',
+    'http://localhost:3000/#access_token=jwt123&type=signup',
   );
   assert.deepEqual(implicitRes, {kind: 'implicit', isRecovery: false});
 
   const cleanRes = parseConfirmationCallbackFromUrl(
-    'https://ais-dev-naxyih2iwpq2l2wvok3l5u-26996559413.asia-east1.run.app/',
+    'http://localhost:3000/',
   );
   assert.deepEqual(cleanRes, {kind: 'none'});
 });

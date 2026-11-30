@@ -191,7 +191,7 @@ export function FloatingAiAssistant({gps}: FloatingAiAssistantProps) {
             {errorMsg && (
               <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex items-start gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                <span>{errorMsg}</span>
+                <span>{t(errorMsg)}</span>
               </div>
             )}
             <div ref={listEndRef} />

@@ -49,6 +49,9 @@ const updateDocumentLanguage = (language: string) => {
     ? language
     : 'en';
   document.documentElement.lang = supportedLanguage;
+  document.title = i18n.t(
+    'CycloneSafe — Real-Time Disaster Safety & Emergency Management',
+  );
   window.localStorage.setItem('cycloneSafe.language', supportedLanguage);
 };
 

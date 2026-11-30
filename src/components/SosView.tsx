@@ -24,6 +24,11 @@ interface SosViewProps {
   onRefreshGps: () => void;
 }
 
+type TranslationMessage = {
+  key: string;
+  values?: Record<string, string | number>;
+};
+
 const ALERT_TYPES = [
   'Medical Emergency',
   'Flood Trapped',
@@ -39,8 +44,16 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<
+    TranslationMessage | string | null
+  >(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const renderMessage = (message: TranslationMessage | string) =>
+    typeof message === 'string'
+      ? t(message)
+      : message.values
+        ? t(message.key, message.values)
+        : t(message.key);
 
   const [history, setHistory] = useState<SosAlert[]>([]);
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
@@ -95,7 +108,7 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
     setStatusNotice(null);
 
     if (!supabase) {
-      setErrorMsg(t('Supabase is not configured.'));
+      setErrorMsg('Supabase is not configured.');
       return;
     }
 
@@ -134,9 +147,10 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
         throw new Error(error?.message || 'Database did not confirm SOS insertion.');
       }
 
-      setStatusNotice(
-        t('SOS alert logged to Supabase (ID: {{id}}). Note: CycloneSafe does not automatically dispatch public responders — dial 112 or notify your emergency contacts directly below.', {id: (data as SosAlert).id}),
-      );
+      setStatusNotice({
+        key: 'SOS alert logged to Supabase (ID: {{id}}). Note: CycloneSafe does not automatically dispatch public responders — dial 112 or notify your emergency contacts directly below.',
+        values: {id: (data as SosAlert).id},
+      });
       setMessage('');
       await loadData();
     } catch (err) {
@@ -169,7 +183,10 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
         throw new Error(error?.message || 'Could not update SOS alert status.');
       }
 
-      setStatusNotice(t('SOS alert (ID: {{id}}) marked as RESOLVED in Supabase.', {id: alertId}));
+      setStatusNotice({
+        key: 'SOS alert (ID: {{id}}) marked as RESOLVED in Supabase.',
+        values: {id: alertId},
+      });
       await loadData();
     } catch (err) {
       const msg =
@@ -187,19 +204,30 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
 
   const buildSmsHref = (phone: string) => {
     const body = encodeURIComponent(
-      `CycloneSafe SOS (${alertType}): ${
-        message.trim() || 'Need immediate assistance.'
-      } Location: ${buildMapsLink()}`,
+      t('CycloneSafe SOS ({{type}}): {{message}} Location: {{location}}', {
+        type: t(alertType),
+        message: message.trim() || t('Need immediate assistance.'),
+        location: buildMapsLink(),
+      }),
     );
     return `sms:${phone}?body=${body}`;
   };
 
   const buildMailtoHref = (email: string) => {
-    const subject = encodeURIComponent(`CycloneSafe SOS Alert: ${alertType}`);
+    const subject = encodeURIComponent(
+      t('CycloneSafe SOS Alert: {{type}}', {type: t(alertType)}),
+    );
     const body = encodeURIComponent(
-      `Emergency SOS recorded.\nType: ${alertType}\nMessage: ${
-        message.trim() || 'Immediate help requested.'
-      }\nGPS Coordinates: ${gps.lat ?? 'N/A'}, ${gps.lng ?? 'N/A'}\nMap: ${buildMapsLink()}`,
+      t(
+        'Emergency SOS recorded.\nType: {{type}}\nMessage: {{message}}\nGPS Coordinates: {{latitude}}, {{longitude}}\nMap: {{location}}',
+        {
+          type: t(alertType),
+          message: message.trim() || t('Immediate help requested.'),
+          latitude: gps.lat ?? 'N/A',
+          longitude: gps.lng ?? 'N/A',
+          location: buildMapsLink(),
+        },
+      ),
     );
     return `mailto:${email}?subject=${subject}&body=${body}`;
   };
@@ -255,7 +283,7 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
           {statusNotice && (
             <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{t(statusNotice)}</span>
+              <span>{renderMessage(statusNotice)}</span>
             </div>
           )}
 
@@ -333,7 +361,7 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 hover:bg-slate-100"
                         >
                           <Mail className="w-3 h-3" />
-                          <span>Email</span>
+                          <span>{t('Email')}</span>
                         </a>
                       )}
                     </div>

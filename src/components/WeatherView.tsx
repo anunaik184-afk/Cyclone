@@ -34,6 +34,7 @@ export function WeatherView({
   onRefreshGps,
 }: WeatherViewProps) {
   const {t, i18n} = useTranslation();
+  const openMeteoHttpError = error?.match(/^Open-Meteo returned HTTP (\d+)$/);
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -80,7 +81,9 @@ export function WeatherView({
             <div>
               <p className="font-semibold">{t('GPS Location Required for Live Weather')}</p>
               <p className="text-xs text-amber-900 mt-1">
-                {gps.errorMessage ||
+                {gps.errorMessage
+                  ? t(gps.errorMessage)
+                  :
                   t('Enable browser location permission so CycloneSafe can fetch real Open-Meteo conditions for your exact coordinates.')}
               </p>
             </div>
@@ -110,7 +113,13 @@ export function WeatherView({
         <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-center justify-between gap-4">
           <div className="text-xs text-red-800">
             <p className="font-semibold">{t('Unable to fetch live weather')}</p>
-            <p className="mt-0.5">{t(error)}</p>
+            <p className="mt-0.5">
+              {openMeteoHttpError
+                ? t('Open-Meteo returned HTTP {{status}}', {
+                    status: openMeteoHttpError[1],
+                  })
+                : t(error)}
+            </p>
           </div>
           <button
             type="button"

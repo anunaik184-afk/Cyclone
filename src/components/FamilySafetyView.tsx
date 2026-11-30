@@ -13,13 +13,26 @@ interface FamilySafetyViewProps {
   userId: string;
 }
 
+type TranslationMessage = {
+  key: string;
+  values?: Record<string, string | number>;
+};
+
 export function FamilySafetyView({userId}: FamilySafetyViewProps) {
   const {t} = useTranslation();
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<TranslationMessage | string | null>(
+    null,
+  );
+  const renderMessage = (message: TranslationMessage | string) =>
+    typeof message === 'string'
+      ? t(message)
+      : message.values
+        ? t(message.key, message.values)
+        : t(message.key);
 
   // Family form
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
@@ -100,7 +113,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
   const handleSaveMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase) {
-      setErrorMsg(t('Supabase is not configured.'));
+      setErrorMsg('Supabase is not configured.');
       return;
     }
     setErrorMsg(null);
@@ -110,7 +123,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
     const cleanRel = mRel.trim();
     const cleanPhone = mPhone.trim();
     if (!cleanName || !cleanRel || !cleanPhone) {
-      setErrorMsg(t('Full name, relationship, and phone number are required.'));
+      setErrorMsg('Full name, relationship, and phone number are required.');
       return;
     }
 
@@ -138,7 +151,10 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
         if (error || !data) {
           throw new Error(error?.message || 'Could not update family member.');
         }
-        setSuccessMsg(t('Updated family member "{{name}}" in Supabase.', {name: cleanName}));
+        setSuccessMsg({
+          key: 'Updated family member "{{name}}" in Supabase.',
+          values: {name: cleanName},
+        });
       } else {
         const {data, error} = await supabase
           .from('family_members')
@@ -158,7 +174,10 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
         if (error || !data) {
           throw new Error(error?.message || 'Could not save family member.');
         }
-        setSuccessMsg(t('Added family member "{{name}}" to Supabase.', {name: cleanName}));
+        setSuccessMsg({
+          key: 'Added family member "{{name}}" to Supabase.',
+          values: {name: cleanName},
+        });
       }
 
       resetMemberForm();
@@ -185,7 +204,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
       if (error) {
         throw new Error(error.message);
       }
-      setSuccessMsg(t('Family member deleted from Supabase.'));
+      setSuccessMsg('Family member deleted from Supabase.');
       await loadAll();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not delete family member.';
@@ -196,7 +215,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
   const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase) {
-      setErrorMsg(t('Supabase is not configured.'));
+      setErrorMsg('Supabase is not configured.');
       return;
     }
     setErrorMsg(null);
@@ -206,7 +225,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
     const cleanRel = cRel.trim();
     const cleanPhone = cPhone.trim();
     if (!cleanName || !cleanRel || !cleanPhone) {
-      setErrorMsg(t('Contact name, relationship, and phone number are required.'));
+      setErrorMsg('Contact name, relationship, and phone number are required.');
       return;
     }
 
@@ -233,7 +252,10 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
         if (error || !data) {
           throw new Error(error?.message || 'Could not update emergency contact.');
         }
-        setSuccessMsg(t('Updated emergency contact "{{name}}" in Supabase.', {name: cleanName}));
+        setSuccessMsg({
+          key: 'Updated emergency contact "{{name}}" in Supabase.',
+          values: {name: cleanName},
+        });
       } else {
         const {data, error} = await supabase
           .from('emergency_contacts')
@@ -252,7 +274,10 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
         if (error || !data) {
           throw new Error(error?.message || 'Could not save emergency contact.');
         }
-        setSuccessMsg(t('Added emergency contact "{{name}}" to Supabase.', {name: cleanName}));
+        setSuccessMsg({
+          key: 'Added emergency contact "{{name}}" to Supabase.',
+          values: {name: cleanName},
+        });
       }
 
       resetContactForm();
@@ -280,7 +305,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
       if (error) {
         throw new Error(error.message);
       }
-      setSuccessMsg(t('Emergency contact deleted from Supabase.'));
+      setSuccessMsg('Emergency contact deleted from Supabase.');
       await loadAll();
     } catch (err) {
       const msg =
@@ -310,7 +335,7 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
       {successMsg && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{t(successMsg)}</span>
+          <span>{renderMessage(successMsg)}</span>
         </div>
       )}
 

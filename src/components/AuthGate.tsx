@@ -36,6 +36,10 @@ interface AuthGateProps {
 type AuthStep = 'login' | 'register' | 'otp';
 type LoginMethod = 'otp' | 'password';
 type OtpPurpose = 'signup' | 'email';
+type TranslationMessage = {
+  key: string;
+  values?: Record<string, string | number>;
+};
 
 const OTP_VALIDITY_SECONDS = 120;
 
@@ -95,7 +99,9 @@ export function AuthGate({
   const [errorMsg, setErrorMsg] = useState<string | null>(
     initialCallbackError?.message ?? null,
   );
-  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<TranslationMessage | null>(null);
+  const renderMessage = (message: TranslationMessage) =>
+    message.values ? t(message.key, message.values) : t(message.key);
 
   useEffect(() => {
     if (initialCallbackError) {
@@ -200,7 +206,7 @@ export function AuthGate({
 
     const cleanEmail = email.trim();
     if (!cleanEmail || !password) {
-      setErrorMsg(t('Enter both email address and password.'));
+      setErrorMsg('Enter both email address and password.');
       return;
     }
 
@@ -220,7 +226,7 @@ export function AuthGate({
       }
 
       if (!data.user || !data.session) {
-        setErrorMsg(t('Authentication did not return an active session.'));
+        setErrorMsg('Authentication did not return an active session.');
         return;
       }
 
@@ -243,13 +249,13 @@ export function AuthGate({
         );
 
       if (profErr || !resolvedProfile) {
-        setErrorMsg(profErr || t('Failed to retrieve your user profile.'));
+        setErrorMsg(profErr || 'Failed to retrieve your user profile.');
         return;
       }
 
       onAuthenticated(data.user.id, resolvedProfile);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : t('Sign-in failed.'));
+      setErrorMsg(err instanceof Error ? err.message : 'Sign-in failed.');
     } finally {
       setLoading(false);
     }
@@ -302,9 +308,9 @@ export function AuthGate({
       }
     } catch (err) {
       setErrorMsg(
-        formatGoogleOAuthError({
-          message: err instanceof Error ? err.message : 'Google authentication failed.',
-        }),
+        err instanceof Error
+          ? formatGoogleOAuthError({message: err.message})
+          : 'Google authentication failed.',
       );
       setGoogleLoading(false);
     }
@@ -334,9 +340,10 @@ export function AuthGate({
         setErrorMsg(formatSupabaseAuthError(error));
         return;
       }
-      setInfoMsg(
-        `Password reset link sent to ${cleanEmail}. Please check your inbox and spam folder.`,
-      );
+      setInfoMsg({
+        key: 'Password reset link sent to {{email}}. Please check your inbox and spam folder.',
+        values: {email: cleanEmail},
+      });
     } catch (err) {
       setErrorMsg(
         formatSupabaseAuthError({
@@ -400,9 +407,10 @@ export function AuthGate({
       setOtpCode('');
       setCooldown(60);
       setOtpExpiresIn(OTP_VALIDITY_SECONDS);
-      setInfoMsg(
-        `Confirmation email sent to ${cleanEmail}. Please check your inbox and spam folder for the 6-digit login OTP (valid for 2 minutes).`,
-      );
+      setInfoMsg({
+        key: 'Confirmation email sent to {{email}}. Please check your inbox and spam folder for the 6-digit login OTP (valid for 2 minutes).',
+        values: {email: cleanEmail},
+      });
       setStep('otp');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Email sending failed.');
@@ -494,9 +502,10 @@ export function AuthGate({
       setOtpCode('');
       setCooldown(60);
       setOtpExpiresIn(OTP_VALIDITY_SECONDS);
-      setInfoMsg(
-        `Registration successful. Confirmation email sent to ${cleanEmail}. Please check your inbox and spam folder (6-digit code valid for 2 minutes).`,
-      );
+      setInfoMsg({
+        key: 'Registration successful. Confirmation email sent to {{email}}. Please check your inbox and spam folder (6-digit code valid for 2 minutes).',
+        values: {email: cleanEmail},
+      });
       setStep('otp');
     } catch (err) {
       setErrorMsg(
@@ -620,11 +629,13 @@ export function AuthGate({
 
       setCooldown(60);
       setOtpExpiresIn(OTP_VALIDITY_SECONDS);
-      setInfoMsg(
-        `Confirmation email sent to ${cleanEmail}. Please check your inbox and spam folder (6-digit ${
-          otpPurpose === 'signup' ? 'verification' : 'login'
-        } code valid for 2 minutes).`,
-      );
+      setInfoMsg({
+        key:
+          otpPurpose === 'signup'
+            ? 'Confirmation email sent to {{email}}. Please check your inbox and spam folder (6-digit verification code valid for 2 minutes).'
+            : 'Confirmation email sent to {{email}}. Please check your inbox and spam folder (6-digit login code valid for 2 minutes).',
+        values: {email: cleanEmail},
+      });
     } catch (err) {
       setErrorMsg(
         err instanceof Error
@@ -696,7 +707,7 @@ export function AuthGate({
           <div>
             <img
               src="/assets/aistudio/WhatsApp_Image_2026-11-13_at_9.51.49_PM-removebg-preview_1b7152e3.png"
-              alt="CycloneSafe — Be Aware, Be Prepared, Be Safe"
+              alt={t('CycloneSafe — Be Aware, Be Prepared, Be Safe')}
               className="w-28 h-28 object-contain mb-4"
             />
             <p className="text-xs font-medium text-sky-700 mb-2">
@@ -841,7 +852,7 @@ export function AuthGate({
           {infoMsg && (
             <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{t(infoMsg)}</span>
+              <span>{renderMessage(infoMsg)}</span>
             </div>
           )}
 

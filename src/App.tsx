@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {APIProvider} from '@vis.gl/react-google-maps';
-import {useTranslation} from 'react-i18next';
+import {Trans, useTranslation} from 'react-i18next';
 import {
   AlertTriangle,
   BookOpen,
@@ -51,6 +51,11 @@ type NavTab =
   | 'services'
   | 'settings';
 
+type TranslationMessage = {
+  key: string;
+  values?: Record<string, string | number>;
+};
+
 const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
 
 export default function App() {
@@ -95,7 +100,9 @@ export default function App() {
   // User settings state (Supabase user_settings)
   const [userSettings, setUserSettings] = useState<UserSettings | null>(null);
   const [settingsSaving, setSettingsSaving] = useState(false);
-  const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
+  const [settingsNotice, setSettingsNotice] = useState<
+    TranslationMessage | string | null
+  >(null);
 
   useEffect(() => {
     const handler = () => setQuotaExceeded(true);
@@ -417,12 +424,21 @@ export default function App() {
       );
       setSettingsNotice(
         error
-          ? `Save failed: ${formatSupabaseDbError(error.message)}`
+          ? {
+              key: 'Settings save failed: {{reason}}',
+              values: {reason: formatSupabaseDbError(error.message)},
+            }
           : 'Settings saved to Supabase.',
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to save settings.';
-      setSettingsNotice(`Save failed: ${formatSupabaseDbError(msg)}`);
+      setSettingsNotice(
+        err instanceof Error
+          ? {
+              key: 'Settings save failed: {{reason}}',
+              values: {reason: formatSupabaseDbError(err.message)},
+            }
+          : 'Unable to save settings.',
+      );
     } finally {
       setSettingsSaving(false);
     }
@@ -472,8 +488,13 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-600">
-        {t('Restoring verified CycloneSafe session...')}
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <header className="flex justify-end p-3 sm:p-4">
+          <LanguageSelector />
+        </header>
+        <div className="flex-1 flex items-center justify-center text-sm text-slate-600">
+          {t('Restoring verified CycloneSafe session...')}
+        </div>
       </div>
     );
   }
@@ -482,18 +503,19 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
       {quotaExceeded && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-          <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
-            <a
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
-            >
-              maps developer site
-            </a>{' '}
-            for instructions to update your account.
-          </span>
+          <Trans
+            i18nKey="Google Maps Platform quota reached. If you are the app owner, visit <0>maps developer site</0> for instructions to update your account."
+            components={{
+              0: (
+                <a
+                  href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline font-semibold text-amber-950 hover:text-amber-800"
+                />
+              ),
+            }}
+          />
         </div>
       )}
 
@@ -655,7 +677,7 @@ export default function App() {
             <div className="pt-4 border-t border-slate-200 space-y-2">
               <div className="px-2">
                 <p className="text-xs font-semibold text-slate-900 truncate">
-                  {profile?.full_name || 'Verified User'}
+                  {profile?.full_name || t('Verified User')}
                 </p>
                 <p className="text-[11px] text-slate-500 truncate">{profile?.email}</p>
               </div>
@@ -736,8 +758,10 @@ export default function App() {
                       </h1>
                       <p className="text-xs font-mono text-slate-600 tabular-nums">
                         {gps.status === 'ready' && gps.lat !== null && gps.lng !== null
-                          ? `Live GPS: ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)} (±${Math.round(gps.accuracyMeters ?? 0)}m)`
-                          : gps.errorMessage || 'Acquiring live GPS fix...'}
+                          ? `${t('Live GPS')}: ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)} (±${Math.round(gps.accuracyMeters ?? 0)}m)`
+                          : gps.errorMessage
+                            ? t(gps.errorMessage)
+                            : t('Acquiring live GPS fix...')}
                       </p>
                     </div>
 
@@ -1001,7 +1025,11 @@ export default function App() {
 
                   {settingsNotice && (
                     <div className="p-3 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-800">
-                      {settingsNotice}
+                      {typeof settingsNotice === 'string'
+                        ? t(settingsNotice)
+                        : settingsNotice.values
+                          ? t(settingsNotice.key, settingsNotice.values)
+                          : t(settingsNotice.key)}
                     </div>
                   )}
 

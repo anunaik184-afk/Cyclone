@@ -140,6 +140,11 @@ interface MapsPlaceResult {
   businessStatus?: string | null;
 }
 
+type TranslationMessage = {
+  key: string;
+  values?: Record<string, string | number>;
+};
+
 export function LiveMapView({
   gps,
   onRefreshGps,
@@ -154,16 +159,26 @@ export function LiveMapView({
   const [places, setPlaces] = useState<PlaceItem[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<PlaceItem | null>(null);
   const [loadingPlaces, setLoadingPlaces] = useState(false);
-  const [placesError, setPlacesError] = useState<string | null>(null);
+  const [placesError, setPlacesError] = useState<
+    TranslationMessage | string | null
+  >(null);
   const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
-  const [routeError, setRouteError] = useState<string | null>(null);
+  const [routeError, setRouteError] = useState<
+    TranslationMessage | string | null
+  >(null);
   const [zoom, setZoom] = useState<number>(INDIA_DEFAULT_ZOOM);
   const [center, setCenter] = useState<{lat: number; lng: number}>(
     INDIA_DEFAULT_CENTER,
   );
 
   const polylinesRef = useRef<MapsPolylineHandle[]>([]);
+  const renderMessage = (message: TranslationMessage | string) =>
+    typeof message === 'string'
+      ? t(message)
+      : message.values
+        ? t(message.key, message.values)
+        : t(message.key);
 
   const clearPolylines = useCallback(() => {
     polylinesRef.current.forEach((p) => p.setMap(null));
@@ -274,7 +289,7 @@ export function LiveMapView({
             return {
               id: p.id,
               name: p.displayName || 'Unnamed Facility',
-              address: p.formattedAddress || 'Address unavailable',
+              address: p.formattedAddress || '',
               lat: pLat,
               lng: pLng,
               phone: p.nationalPhoneNumber || p.internationalPhoneNumber || null,
@@ -291,7 +306,10 @@ export function LiveMapView({
         }
       } catch (err) {
         const msg = checkQuotaError(err);
-        setPlacesError(`${t('Could not retrieve places')}: ${msg}`);
+        setPlacesError({
+          key: 'Could not retrieve places: {{reason}}',
+          values: {reason: msg},
+        });
         setPlaces([]);
       } finally {
         setLoadingPlaces(false);
@@ -317,7 +335,7 @@ export function LiveMapView({
 
   const handleComputeDirections = async (dest: PlaceItem) => {
     if (!routesLib || !map) {
-      setRouteError(t('Routes library or map is still initializing.'));
+      setRouteError('Routes library or map is still initializing.');
       return;
     }
 
@@ -355,7 +373,7 @@ export function LiveMapView({
       ).computeRoutes(request);
 
       if (!routes || routes.length === 0) {
-        setRouteError(t('No driving route returned for this destination.'));
+        setRouteError('No driving route returned for this destination.');
         return;
       }
 
@@ -382,7 +400,10 @@ export function LiveMapView({
       });
     } catch (err) {
       const msg = checkQuotaError(err);
-      setRouteError(`${t('Route computation error')}: ${msg}`);
+      setRouteError({
+        key: 'Route computation error: {{reason}}',
+        values: {reason: msg},
+      });
     } finally {
       setRouteLoading(false);
     }
@@ -528,10 +549,14 @@ export function LiveMapView({
               >
                 <div className="p-1 max-w-[240px] text-slate-900">
                   <p className="font-semibold text-sm">{selectedPlace.name}</p>
-                  <p className="text-xs text-slate-600 mt-0.5">{selectedPlace.address}</p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    {selectedPlace.address || t('Address unavailable')}
+                  </p>
                   {selectedPlace.distanceKm !== null && (
                     <p className="text-xs font-mono text-slate-700 mt-1">
-                      {selectedPlace.distanceKm.toFixed(2)} km away
+                      {t('{{distance}} km away', {
+                        distance: selectedPlace.distanceKm.toFixed(2),
+                      })}
                     </p>
                   )}
                 </div>
@@ -601,7 +626,7 @@ export function LiveMapView({
 
           {routeError && (
             <div className="mx-4 mt-3 p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800">
-              {t(routeError)}
+              {renderMessage(routeError)}
             </div>
           )}
 
@@ -614,7 +639,7 @@ export function LiveMapView({
 
             {!loadingPlaces && placesError && (
               <div className="p-4 text-xs text-red-700 bg-red-50 rounded-lg m-2">
-                {t(placesError)}
+                {renderMessage(placesError)}
               </div>
             )}
 
@@ -646,7 +671,9 @@ export function LiveMapView({
                       className="w-full text-left cursor-pointer"
                     >
                       <p className="text-sm font-semibold text-slate-900">{p.name}</p>
-                      <p className="text-xs text-slate-600 mt-0.5">{p.address}</p>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        {p.address || t('Address unavailable')}
+                      </p>
                       <div className="flex items-center gap-2 text-xs text-slate-500 mt-1.5 font-mono tabular-nums">
                         {p.distanceKm !== null && (
                           <span>{p.distanceKm.toFixed(2)} km</span>

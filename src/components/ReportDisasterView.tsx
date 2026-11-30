@@ -123,12 +123,12 @@ export function ReportDisasterView({
 
     const client = supabase;
     if (!client) {
-      setErrorMsg(t('Supabase is not configured.'));
+      setErrorMsg('Supabase is not configured.');
       return;
     }
 
     if (!description.trim()) {
-      setErrorMsg(t('Enter an incident description.'));
+      setErrorMsg('Enter an incident description.');
       return;
     }
 
@@ -182,7 +182,7 @@ export function ReportDisasterView({
         throw new Error(error?.message || 'Could not save disaster report.');
       }
 
-      setSuccessMsg(t('Disaster report saved to Supabase.'));
+      setSuccessMsg('Disaster report saved to Supabase.');
       setDescription('');
       setLocationLabel('');
       setImageFile(null);

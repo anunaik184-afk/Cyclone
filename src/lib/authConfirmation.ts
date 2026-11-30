@@ -7,6 +7,10 @@ export interface SupabaseErrorLike {
 }
 
 export function getAuthRedirectUrl(explicitOrigin?: string): string | undefined {
+  if (import.meta.env?.DEV && typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin;
+  }
+
   const envSiteUrl = import.meta.env?.VITE_PUBLIC_SITE_URL?.trim();
   if (envSiteUrl) {
     return envSiteUrl.replace(/\/+$/, '');

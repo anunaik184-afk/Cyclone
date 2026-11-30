@@ -1,7 +1,8 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
+import {I18nextProvider} from 'react-i18next';
 import App from './App.tsx';
-import './i18n';
+import i18n from './i18n';
 import './index.css';
 
 // Tier-1 Google Maps Platform quota and auth failure listeners
@@ -20,6 +21,8 @@ console.error = (...args: unknown[]) => {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <I18nextProvider i18n={i18n}>
+      <App />
+    </I18nextProvider>
   </StrictMode>,
 );
