@@ -8,6 +8,3 @@ SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 
 # Google Maps Platform API Key (Maps SDK for Android + Places API New)
 MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY
-
-# CycloneSafe Server Base URL for AI Assistant (e.g. http://10.0.2.2:3000 for emulator or your HTTPS deployment URL)
-ASSISTANT_API_URL=http://10.0.2.2:3000

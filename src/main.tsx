@@ -5,9 +5,9 @@ import App from './App.tsx';
 import i18n from './i18n';
 import './index.css';
 
-// Tier-1 Google Maps Platform quota and auth failure listeners
+// Google Maps reports API key authorization failures through this callback.
 (window as Window & {gm_authFailure?: () => void}).gm_authFailure = () => {
-  window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+  window.dispatchEvent(new CustomEvent('gmp-auth-failure'));
 };
 
 const origConsoleError = console.error;

@@ -1,12 +1,9 @@
 package com.cyclonesafe.app.ui;
 
 import android.Manifest;
-import android.animation.ObjectAnimator;
-import android.animation.PropertyValuesHolder;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
-import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -19,7 +16,6 @@ import com.cyclonesafe.app.data.SessionManager;
 import com.cyclonesafe.app.data.SupabaseClient;
 import com.cyclonesafe.app.data.WeatherRepository;
 import com.cyclonesafe.app.model.Models;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
@@ -29,8 +25,6 @@ public class MainActivity extends AppCompatActivity {
     private WeatherRepository weatherRepo;
 
     private TextView tvWelcome, tvLocationStatus, tvOutsideIndiaBanner, tvWeatherSummary, tvAlertsStatus;
-    private double currentLat = Double.NaN;
-    private double currentLng = Double.NaN;
 
     private final ActivityResultLauncher<String[]> locationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
@@ -120,32 +114,6 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.cardEmergencyServices).setOnClickListener(v ->
                 startActivity(new Intent(this, EmergencyServicesActivity.class)));
 
-        FloatingActionButton fabAiAssistant = findViewById(R.id.fabAiAssistant);
-        fabAiAssistant.setScaleX(0f);
-        fabAiAssistant.setScaleY(0f);
-        fabAiAssistant.animate()
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(350)
-                .setStartDelay(200)
-                .setInterpolator(new OvershootInterpolator())
-                .withEndAction(() -> {
-                    ObjectAnimator pulse = ObjectAnimator.ofPropertyValuesHolder(
-                            fabAiAssistant,
-                            PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.07f, 1f),
-                            PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.07f, 1f)
-                    );
-                    pulse.setDuration(1400);
-                    pulse.setRepeatCount(2);
-                    pulse.start();
-                })
-                .start();
-
-        fabAiAssistant.setOnClickListener(v -> {
-            AiAssistantBottomSheet sheet = AiAssistantBottomSheet.newInstance(currentLat, currentLng);
-            sheet.show(getSupportFragmentManager(), "CycloneSafeAiAssistant");
-        });
-
         Button btnLogout = findViewById(R.id.btnLogout);
         btnLogout.setOnClickListener(v -> supabase.signOut(new SupabaseClient.ApiCallback<Boolean>() {
             @Override
@@ -180,8 +148,6 @@ public class MainActivity extends AppCompatActivity {
         locationHelper.startLocationUpdates(new LocationHelper.LocationListener() {
             @Override
             public void onLocationUpdated(double lat, double lng, String placeLabel, boolean insideIndia) {
-                currentLat = lat;
-                currentLng = lng;
                 tvLocationStatus.setText(String.format(Locale.US, "%s (%.4f, %.4f)", placeLabel, lat, lng));
                 tvOutsideIndiaBanner.setVisibility(insideIndia ? View.GONE : View.VISIBLE);
                 loadDashboardWeather(lat, lng);

@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import {AuthGate} from './components/AuthGate';
 import {FamilySafetyView} from './components/FamilySafetyView';
-import {FloatingAiAssistant} from './components/FloatingAiAssistant';
 import {GuidelinesServicesView} from './components/GuidelinesServicesView';
 import {LanguageSelector} from './components/LanguageSelector';
 import {type EmergencyCategory, LiveMapView} from './components/LiveMapView';
@@ -61,6 +60,7 @@ const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
 export default function App() {
   const {t, i18n} = useTranslation();
   const [quotaExceeded, setQuotaExceeded] = useState(false);
+  const [mapsLoadFailed, setMapsLoadFailed] = useState(false);
 
   // Auth & Profile state
   const [authReady, setAuthReady] = useState(false);
@@ -104,10 +104,23 @@ export default function App() {
     TranslationMessage | string | null
   >(null);
 
+  const handleMapsLoadError = useCallback(() => {
+    setMapsLoadFailed(true);
+  }, []);
+  const handleMapsLoaded = useCallback(() => {
+    setMapsLoadFailed(false);
+  }, []);
+
   useEffect(() => {
     const handler = () => setQuotaExceeded(true);
     window.addEventListener('gmp-quota-exceeded', handler);
     return () => window.removeEventListener('gmp-quota-exceeded', handler);
+  }, []);
+
+  useEffect(() => {
+    const handler = () => setMapsLoadFailed(true);
+    window.addEventListener('gmp-auth-failure', handler);
+    return () => window.removeEventListener('gmp-auth-failure', handler);
   }, []);
 
   // Load authenticated Supabase session & profile (Email-verified or Google OAuth)
@@ -471,11 +484,25 @@ export default function App() {
         </div>
       );
     }
+    if (mapsLoadFailed) {
+      return (
+        <div
+          role="alert"
+          className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-sm text-amber-950"
+        >
+          {t(
+            'Google Maps failed to load. Check the API key, enabled APIs, billing, and allowed website referrers.',
+          )}
+        </div>
+      );
+    }
     return (
       <APIProvider
         apiKey={MAPS_API_KEY}
         language={i18n.resolvedLanguage || 'en'}
         region="IN"
+        onError={handleMapsLoadError}
+        onLoad={handleMapsLoaded}
       >
         <LiveMapView
           gps={gps}
@@ -1128,7 +1155,6 @@ export default function App() {
         </div>
       )}
 
-      <FloatingAiAssistant gps={gps} />
     </div>
   );
 }

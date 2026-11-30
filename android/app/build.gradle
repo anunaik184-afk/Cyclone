@@ -13,7 +13,6 @@ if (localPropertiesFile.exists()) {
 def supabaseUrl = localProperties.getProperty('SUPABASE_URL', 'https://qpjmzqpomsitvdaxjgou.supabase.co')
 def supabasePublishableKey = localProperties.getProperty('SUPABASE_PUBLISHABLE_KEY', '')
 def mapsApiKey = localProperties.getProperty('MAPS_API_KEY', '')
-def assistantApiUrl = localProperties.getProperty('ASSISTANT_API_URL', 'http://10.0.2.2:3000')
 
 android {
     namespace 'com.cyclonesafe.app'
@@ -31,7 +30,6 @@ android {
         buildConfigField "String", "SUPABASE_URL", "\"${supabaseUrl}\""
         buildConfigField "String", "SUPABASE_PUBLISHABLE_KEY", "\"${supabasePublishableKey}\""
         buildConfigField "String", "MAPS_API_KEY", "\"${mapsApiKey}\""
-        buildConfigField "String", "ASSISTANT_API_URL", "\"${assistantApiUrl}\""
         manifestPlaceholders = [MAPS_API_KEY: mapsApiKey]
     }
 

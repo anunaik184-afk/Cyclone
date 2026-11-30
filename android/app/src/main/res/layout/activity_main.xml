@@ -180,16 +180,4 @@
         </LinearLayout>
     </ScrollView>
 
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/fabAiAssistant"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="20dp"
-        android:contentDescription="Open CycloneSafe AI Assistant"
-        app:backgroundTint="#0284C7"
-        app:elevation="8dp"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
-        app:srcCompat="@drawable/ic_ai_assistant"
-        app:tint="@color/white" />
 </FrameLayout>
