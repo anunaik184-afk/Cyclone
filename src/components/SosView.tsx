@@ -62,6 +62,15 @@ type SosApiResponse = {
   notificationError?: string;
   senderName?: string;
   pushDeliveries?: SosDelivery[];
+  communityPushSummary?: {
+    sent: number;
+    failed: number;
+    duplicate: number;
+  };
+  communityPushDeliveries?: Array<{
+    status: PushDeliveryStatus;
+    error: string | null;
+  }>;
 };
 
 const SOS_REQUEST_TIMEOUT_MS = 30000;
@@ -145,12 +154,19 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
   const {t} = useTranslation();
   const [alertType, setAlertType] = useState(ALERT_TYPES[0]);
   const [message, setMessage] = useState('');
+  const [shareDetailsWithCommunity, setShareDetailsWithCommunity] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submissionInProgress = useRef(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [deliveryAlertId, setDeliveryAlertId] = useState<string | null>(null);
   const [deliveries, setDeliveries] = useState<SosDelivery[]>([]);
+  const [communityPushSummary, setCommunityPushSummary] = useState<
+    SosApiResponse['communityPushSummary'] | null
+  >(null);
+  const [communityPushDeliveries, setCommunityPushDeliveries] = useState<
+    NonNullable<SosApiResponse['communityPushDeliveries']>
+  >([]);
   const [shareUserName, setShareUserName] = useState('');
   const [selectedShareContactIds, setSelectedShareContactIds] = useState<string[]>([]);
   const [sharingOpen, setSharingOpen] = useState(false);
@@ -319,6 +335,7 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
           longitude: location.lng,
           locationSource: location.source,
           locationUpdatedAt: location.updatedAt,
+          shareDetailsWithCommunity,
         }),
       }, true, SOS_REQUEST_TIMEOUT_MS);
       if (!result.alertId) {
@@ -334,11 +351,14 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
         longitude: location.lng,
       });
       setDeliveries(result.pushDeliveries ?? []);
+      setCommunityPushSummary(result.communityPushSummary ?? null);
+      setCommunityPushDeliveries(result.communityPushDeliveries ?? []);
       setStatusNotice({
         key: 'SOS alert recorded (ID: {{id}}). Push notification results are shown for accepted family devices.',
         values: {id: result.alertId},
       });
       setMessage('');
+      setShareDetailsWithCommunity(false);
       void loadData();
       if (result.notificationError) {
         setErrorMsg(`${t('Push notification failed')}: ${result.notificationError}`);
@@ -350,7 +370,16 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
       submissionInProgress.current = false;
       setSubmitting(false);
     }
-  }, [alertType, gps, loadData, message, shareUserName, t, userId]);
+  }, [
+    alertType,
+    gps,
+    loadData,
+    message,
+    shareDetailsWithCommunity,
+    shareUserName,
+    t,
+    userId,
+  ]);
 
   useEffect(() => {
     if (countdown === null) return;
@@ -375,6 +404,8 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
     }
     setDeliveryAlertId(null);
     setDeliveries([]);
+    setCommunityPushSummary(null);
+    setCommunityPushDeliveries([]);
     setShareAlert(null);
     setCountdown(5);
   };
@@ -595,6 +626,25 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
               placeholder={t('Describe people trapped, injuries, floor/landmark, or hazards...')}
               className="w-full p-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:opacity-60"
             />
+            <label className="mt-3 flex items-start gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={shareDetailsWithCommunity}
+                disabled={submitting || countdown !== null}
+                onChange={(event) =>
+                  setShareDetailsWithCommunity(event.target.checked)
+                }
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-semibold">
+                  {t('Share emergency details with community responders')}
+                </span>
+                <span className="mt-1 block text-slate-600">
+                  {t('If selected, these details are visible to authenticated CycloneSafe users. Do not include an exact address or phone number.')}
+                </span>
+              </span>
+            </label>
           </div>
 
           {countdown !== null ? (
@@ -746,6 +796,54 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
 
           {deliveryAlertId && (
             <div className="pt-3 border-t border-slate-200">
+              {communityPushSummary && (
+                <div className="mb-3 space-y-2">
+                  <p className="text-xs text-slate-700">
+                    {t('Nearby community push results: {{sent}} sent, {{failed}} failed, {{duplicate}} duplicates skipped.', {
+                      sent: communityPushSummary.sent,
+                      failed: communityPushSummary.failed,
+                      duplicate: communityPushSummary.duplicate,
+                    })}
+                  </p>
+                  {lastLocation?.lat === null ||
+                  lastLocation?.lng === null ? (
+                    <p className="text-xs text-amber-800">
+                      {t('Location unavailable; nearby notifications cannot be targeted accurately.')}
+                    </p>
+                  ) : null}
+                  {communityPushDeliveries.length > 0 && (
+                    <ul className="space-y-1">
+                      {communityPushDeliveries.map((delivery, index) => (
+                        <li
+                          key={`community-delivery-${index}`}
+                          className="text-xs text-slate-600"
+                        >
+                          {t('Nearby device {{count}}: {{status}}', {
+                            count: index + 1,
+                            status: t(
+                              delivery.status === 'sent'
+                                ? 'Nearby push sent'
+                                : delivery.status === 'duplicate'
+                                  ? 'Nearby push duplicate skipped'
+                                  : 'Nearby push failed',
+                            ),
+                          })}
+                          {delivery.error ? ` — ${t(delivery.error)}` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {communityPushDeliveries.length === 0 &&
+                    lastLocation?.lat !== null &&
+                    lastLocation?.lat !== undefined &&
+                    lastLocation?.lng !== null &&
+                    lastLocation?.lng !== undefined && (
+                      <p className="text-xs text-slate-600">
+                        {t('No opted-in nearby devices matched this alert location.')}
+                      </p>
+                    )}
+                </div>
+              )}
               <h3 className="mb-2 text-xs font-semibold text-slate-900">
                 {t('Family push delivery results')}
               </h3>

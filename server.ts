@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import path from 'path';
 import {fileURLToPath} from 'url';
+import {handleCommunitySosRequest} from './server/communitySos.ts';
 import {handleSosRequest} from './server/sos.ts';
 
 dotenv.config();
@@ -18,6 +19,7 @@ async function startServer() {
     res.json({status: 'ok', service: 'CycloneSafe'});
   });
   app.all('/api/sos', handleSosRequest);
+  app.all('/api/community-sos', handleCommunitySosRequest);
 
   if (process.env.NODE_ENV !== 'production') {
     const {createServer: createViteServer} = await import('vite');

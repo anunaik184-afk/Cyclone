@@ -24,7 +24,7 @@ Weather information is for situational awareness and does not replace official a
 - **Emergency map:** Google Maps JavaScript API with browser GPS controls. Nearby hospitals, clinics, emergency/cyclone shelters, police/fire stations, and disaster relief centres are searched through Google Places API (New); no sample or generated locations are added.
 - **Directions:** Driving routes are requested from OSRM and drawn on the map.
 - **Weather:** Current conditions and hourly and seven-day forecasts from Open-Meteo for the available GPS location.
-- **SOS alerts:** Confirm alerts with a cancelable five-second countdown, retry GPS at lower accuracy, fall back to a timestamped last-known location or continue without location, and record alerts in Supabase before attempting Firebase push notifications to registered devices of accepted family-linked accounts. Users can prepare manual SMS/WhatsApp shares for selected private emergency contacts; they must review and send each message. A separate Call 112 link opens the device dialer.
+- **SOS alerts:** Confirm alerts with a cancelable five-second countdown, retry GPS at lower accuracy, fall back to a timestamped last-known location or continue without location, and record alerts in Supabase before attempting Firebase push notifications. Accepted family devices retain their existing notifications; opted-in nearby users can receive privacy-safe community notifications. Authenticated users can view active community alerts, offer or withdraw help, and see responses to their own alerts in real time. Users can prepare manual SMS/WhatsApp shares for selected private emergency contacts; they must review and send each message. A separate Call 112 link opens the device dialer.
 - **Disaster reporting:** Submit geotagged incident reports with descriptions and optional photo uploads.
 - **Family safety:** Maintain family member information and emergency contacts.
 - **Safety information:** View disaster preparedness guidance and Indian emergency service contact information.
@@ -42,7 +42,7 @@ Weather information is for situational awareness and does not replace official a
 - Tailwind CSS for styling
 - Express and Node.js for the local web server and health endpoint
 - Supabase Auth, PostgreSQL, Row Level Security (RLS), and Storage
-- Firebase Web Messaging and server-only Firebase Admin SDK for family SOS push notifications
+- Firebase Web Messaging and server-only Firebase Admin SDK for family and nearby community SOS push notifications
 - Google Maps JavaScript API via `@vis.gl/react-google-maps`
 - Google Places API (New) for nearby emergency-place searches
 - OSRM routing service for driving directions
@@ -69,7 +69,8 @@ Cyclone/
 │   └── local.properties.example # Android SDK and integration config template
 ├── api/
 │   ├── health.ts                # Health endpoint source
-│   └── sos.ts                   # Vercel SOS dispatch endpoint
+│   ├── sos.ts                   # Vercel SOS dispatch endpoint
+│   └── community-sos.ts         # Vercel community SOS endpoint
 ├── public/assets/               # Static web assets
 ├── src/
 │   ├── components/              # Web screens and reusable UI components
@@ -86,7 +87,9 @@ Cyclone/
 ├── server.ts                    # Express server with Vite development middleware
 ├── server/
 │   ├── sos.ts                   # Shared authenticated SOS handler
-│   └── sosUtils.ts              # Phone normalization
+│   ├── communitySos.ts          # Community feed, preferences, and helper actions
+│   ├── communitySosPush.ts      # Nearby FCM dispatch with deduplication
+│   └── communitySosUtils.ts     # Location matching and privacy-safe details
 └── vite.config.ts               # Vite and web build configuration
 ```
 
@@ -155,25 +158,36 @@ The web application reads the following variables. Replace the generic placehold
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase Cloud Messaging sender ID. |
 | `VITE_FIREBASE_APP_ID` | Firebase web-app ID. |
 | `VITE_FIREBASE_VAPID_KEY` | Public Web Push certificate key generated in Firebase Console. |
-| `APP_URL` | Deployment URL reference included in the example template; the web client does not read this variable. Development auth callbacks use the current browser origin. |
+| `APP_URL` | Public app URL used to make notification deep links absolute. |
 | `SUPABASE_URL` | Server-side Supabase project URL. |
 | `SUPABASE_ANON_KEY` | Server-side Supabase publishable/anonymous key used to verify user access tokens. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase service-role key used by the protected SOS handler. Never expose it to the browser or commit it. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase service-role key used by protected SOS and community endpoints. Never expose it to the browser or commit it. |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Server-only Firebase Admin service-account JSON. Never prefix it with `VITE_`, expose it to the browser, or commit a real value. |
+| `COMMUNITY_SOS_RADIUS_KM` | Server-only nearby push-matching radius. Defaults to 5 km and is capped at 50 km. |
+| `COMMUNITY_SOS_LOCATION_MAX_AGE_MINUTES` | Maximum age for a user's consented location to qualify for nearby notifications. Defaults to 30 minutes. |
+| `COMMUNITY_SOS_ALERT_RETENTION_HOURS` | How long active community alerts remain in the active feed and accept helper responses. Defaults to 24 hours; old records remain in the reporter's SOS history. |
 
 Set web Firebase configuration in the local `.env` and Vercel build environment. Set `FIREBASE_SERVICE_ACCOUNT_JSON` and the Supabase server variables only in the local server environment and Vercel server environment. The Firebase web-app config and VAPID key are public client configuration; the Admin service account and Supabase service-role key are secrets. The web client sends the current Supabase access token; the server verifies it before registering devices or creating alerts.
 
-The browser calls `/api/sos` on the same origin as the app. Locally, `npm run dev` serves this API through Express; on Vercel, `api/sos.ts` exposes the same handler. Same-origin requests do not require CORS configuration. SOS recording never calls Twilio, opens the dialer, or automatically sends SMS/WhatsApp messages. The separate `tel:112` action only opens the device dialer. Firebase push runs only after a successful database write; missing Firebase configuration or a failed push does not undo the recorded alert. The database enforces a one-minute per-user alert cooldown to guard against accidental repeat submissions.
+The browser calls `/api/sos` and `/api/community-sos` on the same origin as the app. Locally, `npm run dev` serves these through Express; on Vercel, `api/sos.ts` and `api/community-sos.ts` expose the handlers. Same-origin requests do not require CORS configuration. SOS recording never calls Twilio, opens the dialer, or automatically sends SMS/WhatsApp messages. The separate `tel:112` action only opens the device dialer. Firebase push runs only after a successful database write; missing Firebase configuration or a failed push does not undo the recorded alert. The database enforces a one-minute per-user alert cooldown to guard against accidental repeat submissions.
 
 ### Firebase Cloud Messaging setup
 
 1. Create a Firebase project and register a Web App. Enable Firebase Cloud Messaging and generate a Web Push certificate key pair in **Project settings → Cloud Messaging**.
 2. Set the six `VITE_FIREBASE_*` variables above from the Firebase Web App configuration and copy the VAPID public key into `VITE_FIREBASE_VAPID_KEY`. These values are public Firebase client configuration, not Admin credentials.
 3. Create a Firebase service account with permission to send FCM messages. Store the downloaded JSON as the server-only `FIREBASE_SERVICE_ACCOUNT_JSON` variable in `.env` and Vercel. Do not commit the JSON file or put it in a `VITE_` variable. The server accepts standard service-account JSON and converts escaped newlines in `private_key`.
-4. Apply `supabase/migrations/20261203150000_firebase_push_notifications.sql`, then `supabase/migrations/20261203160000_service_role_profile_select.sql` to the Supabase project. The profile migration grants `SELECT` on `profiles` only to `service_role` for trusted backend display-name lookups; it does not change RLS policies. The Firebase migration adds owner-scoped push-device registration and service-role-only SOS push delivery records. Neither migration is applied automatically.
-5. Test using separate authenticated accounts that have accepted family links. Grant notification permission and enable push on each recipient browser. Web Push requires HTTPS in production; localhost is suitable for local testing. If permission is denied, the recipient must change it in browser settings.
+4. Apply `supabase/migrations/20261203150000_firebase_push_notifications.sql`, `supabase/migrations/20261203160000_service_role_profile_select.sql`, and `supabase/migrations/20261204180000_community_sos_alerts.sql` to the Supabase project, in that order. The profile migration grants `SELECT` on `profiles` only to `service_role` for trusted backend display-name lookups; it does not change RLS policies. The community migration adds the private location/preferences table, sanitized community SOS projection, owner/helper response policies, status/count triggers, and Realtime publication entries. It also adds a separate community device preference and channel-aware push delivery deduplication. No migration is applied automatically.
+5. Test using separate authenticated accounts. Accepted family links continue to receive family SOS pushes. For nearby community pushes, each recipient must enable community notifications and grant browser notification and location permissions. Web Push requires HTTPS in production; localhost is suitable for local testing. If permission is denied, the recipient must change it in browser settings.
 
 SOS push attempts are recorded once per alert/device pair. A Firebase accepted response means the provider accepted the request; it does not prove that the browser displayed it or that a user saw it. The browser never receives FCM tokens from SOS responses. Background notification handling is provided by `public/firebase-messaging-sw.js`; foreground messages are shown in the app.
+
+### Community SOS alerts
+
+The **Community SOS Alerts** page is an authenticated list, not a map. Its API reads a minimal `community_sos_alerts` projection; it never broadens read access to `sos_alerts`, which retains exact coordinates under its existing owner-only RLS. A reporter may explicitly opt in to sharing the free-text emergency description with authenticated users. The server redacts common phone, email, and coordinate patterns; users should not enter exact addresses or contact information. Display names only are returned. Helpers can offer or withdraw help; only the reporter can see responder names and resolve or cancel an alert.
+
+Nearby notification consent is independent from existing family push consent. Enabling it requests browser location and notification permission, registers the browser token, and stores the location in a server-only table. Locations older than `COMMUNITY_SOS_LOCATION_MAX_AGE_MINUTES` are ignored; users can manually refresh or disable the setting. The default 5 km radius is configurable with `COMMUNITY_SOS_RADIUS_KM` (maximum 50 km). Community push messages contain the emergency type, approximate distance, time, and an in-app alert link, not the reporter's exact coordinates or description. A per-device delivery record prevents duplicate notifications through family and nearby paths. Active alerts stop appearing and accepting responses after `COMMUNITY_SOS_ALERT_RETENTION_HOURS`; their canonical SOS records are preserved.
+
+The migration [`supabase/migrations/20261204180000_community_sos_alerts.sql`](./supabase/migrations/20261204180000_community_sos_alerts.sql) is not applied automatically. Run it manually in the Supabase SQL Editor only after the existing Firebase push and service-role profile migrations. Configure `APP_URL`, `COMMUNITY_SOS_RADIUS_KM`, `COMMUNITY_SOS_LOCATION_MAX_AGE_MINUTES`, and `COMMUNITY_SOS_ALERT_RETENTION_HOURS` in the local server and Vercel server environments. Firebase Admin and Supabase service-role credentials remain server-only; do not put them in any `VITE_` variable.
 
 The **Share SOS with Emergency Contacts** controls use the private emergency contacts saved by the signed-in user, independently of accepted family account links. SMS and WhatsApp links open user-controlled composers; the user must review and send. Multi-recipient SMS depends on device support. WhatsApp opens the contact picker for multiple selected recipients. Opening a composer is not delivery confirmation. Emergency helpline 112 is excluded from manual SMS sharing.
 

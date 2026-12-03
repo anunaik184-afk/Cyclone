@@ -6,6 +6,7 @@ import {
   BookOpen,
   CloudSun,
   FileWarning,
+  HandHeart,
   Home,
   Hospital,
   LogOut,
@@ -19,6 +20,7 @@ import {
   Wind,
 } from 'lucide-react';
 import {AuthGate} from './components/AuthGate';
+import {CommunitySosView} from './components/CommunitySosView';
 import {CycloneHistoryView} from './components/CycloneHistoryView';
 import {FamilySafetyView} from './components/FamilySafetyView';
 import {GuidelinesServicesView} from './components/GuidelinesServicesView';
@@ -52,6 +54,7 @@ type NavTab =
   | 'weather'
   | 'cyclone-history'
   | 'sos'
+  | 'community-sos'
   | 'report'
   | 'family'
   | 'guidelines'
@@ -64,6 +67,16 @@ type TranslationMessage = {
 };
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
+
+function getInitialActiveTab(): NavTab {
+  if (
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('tab') === 'community-sos'
+  ) {
+    return 'community-sos';
+  }
+  return 'dashboard';
+}
 
 export default function App() {
   const {t, i18n} = useTranslation();
@@ -99,7 +112,7 @@ export default function App() {
   >('auth');
 
   // Navigation state
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<NavTab>(getInitialActiveTab);
   const [mapCategory, setMapCategory] = useState<EmergencyCategory>('hospital');
 
   // Real GPS state
@@ -214,7 +227,7 @@ export default function App() {
         manualLogoutRef.current = false;
         setAuthCallbackError(null);
         setUserId(session.user.id);
-        setActiveTab('dashboard');
+        setActiveTab(getInitialActiveTab());
         setPublicTab('auth');
 
         const [profRes, setRes] = await Promise.all([
@@ -624,7 +637,7 @@ export default function App() {
               setAuthCallbackError(null);
               setUserId(uid);
               setProfile(prof);
-              setActiveTab('dashboard');
+              setActiveTab(getInitialActiveTab());
             }}
             onOpenPublicTab={(tab) => setPublicTab(tab)}
           />
@@ -736,6 +749,7 @@ export default function App() {
                   [
                     {id: 'dashboard', label: t('Dashboard'), icon: Home},
                     {id: 'sos', label: t('SOS Emergency'), icon: ShieldAlert},
+                    {id: 'community-sos', label: t('Community SOS Alerts'), icon: HandHeart},
                     {id: 'map', label: t('Live Map & Places'), icon: MapPin},
                     {id: 'weather', label: t('Weather Forecast'), icon: CloudSun},
                     {id: 'cyclone-history', label: t('Cyclone History of India'), icon: Wind},
@@ -810,6 +824,7 @@ export default function App() {
                       weather: 'Weather',
                       'cyclone-history': 'Cyclone History of India',
                       sos: 'SOS Emergency',
+                      'community-sos': 'Community SOS Alerts',
                       report: 'Disaster Reports',
                       family: 'Family Safety',
                       guidelines: 'Safety Guidelines',
@@ -1095,6 +1110,9 @@ export default function App() {
               {activeTab === 'sos' && (
                 <SosView userId={userId} gps={gps} onRefreshGps={requestGps} />
               )}
+              {activeTab === 'community-sos' && (
+                <CommunitySosView userId={userId} />
+              )}
               {activeTab === 'report' && (
                 <ReportDisasterView
                   userId={userId}
@@ -1259,6 +1277,7 @@ export default function App() {
                 {id: 'dashboard', label: t('Home'), icon: Home},
                 {id: 'map', label: t('Map'), icon: MapPin},
                 {id: 'sos', label: 'SOS', icon: ShieldAlert},
+                {id: 'community-sos', label: t('Community SOS Alerts'), icon: HandHeart},
                 {id: 'weather', label: t('Weather'), icon: CloudSun},
                 {id: 'cyclone-history', label: t('Cyclone History of India'), icon: Wind},
                 {id: 'family', label: t('Family Safety'), icon: Users},

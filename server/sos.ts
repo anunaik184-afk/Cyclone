@@ -1,5 +1,12 @@
-import {createClient, type SupabaseClient} from '@supabase/supabase-js';
+import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Request, Response} from 'express';
+import {
+  authenticateRequest,
+  errorText,
+  isResponseSent,
+  requireAdminClient,
+} from './apiAuth.ts';
+import {dispatchCommunityPushForSos} from './communitySos.ts';
 import {sendSosPushNotifications} from './push.ts';
 import {loadUserName} from './profileLookup.ts';
 import {
@@ -33,78 +40,8 @@ type RequestBody = {
   longitude?: number | null;
   locationSource?: 'fresh' | 'last_known' | 'unavailable';
   locationUpdatedAt?: string | null;
+  shareDetailsWithCommunity?: boolean;
 };
-
-function getSupabaseConfig() {
-  return {
-    url: process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL,
-    anonKey:
-      process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY,
-    serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-  };
-}
-
-function requireAdminClient(res: Response): SupabaseClient | null {
-  const config = getSupabaseConfig();
-  if (!config.url || !config.anonKey || !config.serviceRoleKey) {
-    res.status(503).json({
-      error:
-        'SOS server configuration is incomplete. Set Supabase URL, anon key, and service-role key.',
-    });
-    return null;
-  }
-  return createClient(config.url, config.serviceRoleKey, {
-    auth: {persistSession: false, autoRefreshToken: false},
-  });
-}
-
-async function authenticateRequest(
-  req: Request,
-  res: Response,
-): Promise<{id: string; user: {user_metadata?: Record<string, unknown>; email?: string}}> {
-  const config = getSupabaseConfig();
-  if (!config.url || !config.anonKey || !config.serviceRoleKey) {
-    res.status(503).json({
-      error:
-        'SOS server configuration is incomplete. Set Supabase URL, anon key, and service-role key.',
-    });
-    throw new Error('SOS server configuration is incomplete.');
-  }
-
-  const authorization = req.headers.authorization;
-  const accessToken =
-    typeof authorization === 'string'
-      ? authorization.match(/^Bearer\s+(.+)$/i)?.[1]
-      : undefined;
-  if (!accessToken) {
-    res.status(401).json({error: 'A valid Supabase access token is required.'});
-    throw new Error('Missing Supabase access token.');
-  }
-
-  const authClient = createClient(config.url, config.anonKey, {
-    auth: {persistSession: false, autoRefreshToken: false},
-  });
-  const {data, error} = await authClient.auth.getUser(accessToken);
-  if (error || !data.user) {
-    res.status(401).json({error: 'Supabase access token is invalid or expired.'});
-    throw new Error('Supabase token verification failed.');
-  }
-  return {
-    id: data.user.id,
-    user: {
-      user_metadata: data.user.user_metadata,
-      email: data.user.email,
-    },
-  };
-}
-
-function isResponseSent(res: Response): boolean {
-  return res.headersSent;
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : 'Provider request failed.';
-}
 
 async function loadPushDeliveryResults(
   client: SupabaseClient,
@@ -116,6 +53,7 @@ async function loadPushDeliveryResults(
     .select('recipient_user_id, recipient_name, device_id, device_name, status, error')
     .eq('alert_id', alertId)
     .eq('sender_user_id', senderId)
+    .eq('notification_type', 'family')
     .order('created_at', {ascending: true});
   if (error) {
     throw new Error(`Could not load push delivery statuses: ${error.message}`);
@@ -300,12 +238,53 @@ export async function handleSosRequest(
       return;
     }
 
-    let senderName = '';
+    let senderName = 'CycloneSafe user';
+    let familyDeliveries: PushDeliveryResult[] = [];
+    let communityDeliveryResults: PushDeliveryResult[] = [];
     const outcome = await recordAlertThenDispatchPush(
       () => createAlert(client, user.id, body),
       async (alert) => {
-        senderName = await loadUserName(client, user.id, user.user);
-        return sendSosPushNotifications(client, user.id, alert, senderName);
+        const dispatchErrors: string[] = [];
+        if (body.shareDetailsWithCommunity === true) {
+          const {error} = await client
+            .from('community_sos_alerts')
+            .update({share_details: true, updated_at: new Date().toISOString()})
+            .eq('alert_id', alert.id);
+          if (error) {
+            dispatchErrors.push(
+              `Emergency details could not be shared with community responders: ${error.message}`,
+            );
+          }
+        }
+        try {
+          senderName = await loadUserName(client, user.id, user.user);
+        } catch (error) {
+          dispatchErrors.push(errorText(error));
+        }
+
+        try {
+          familyDeliveries = await sendSosPushNotifications(
+            client,
+            user.id,
+            alert,
+            senderName,
+          );
+        } catch (error) {
+          dispatchErrors.push(errorText(error));
+        }
+        try {
+          communityDeliveryResults = await dispatchCommunityPushForSos(
+            client,
+            user.id,
+            alert,
+          );
+        } catch (error) {
+          dispatchErrors.push(errorText(error));
+        }
+        if (dispatchErrors.length > 0) {
+          throw new Error(dispatchErrors.join('; '));
+        }
+        return familyDeliveries;
       },
     );
     if (outcome.notificationError) {
@@ -319,7 +298,16 @@ export async function handleSosRequest(
       alertId: outcome.alert.id,
       createdAt: outcome.alert.created_at,
       senderName,
-      pushDeliveries: outcome.deliveries,
+      pushDeliveries: familyDeliveries,
+      communityPushSummary: {
+        sent: communityDeliveryResults.filter((item) => item.status === 'sent').length,
+        failed: communityDeliveryResults.filter((item) => item.status === 'failed').length,
+        duplicate: communityDeliveryResults.filter((item) => item.status === 'duplicate').length,
+      },
+      communityPushDeliveries: communityDeliveryResults.map((delivery) => ({
+        status: delivery.status,
+        error: delivery.error,
+      })),
       ...(outcome.notificationError ? {notificationError: outcome.notificationError} : {}),
     });
   } catch (error) {

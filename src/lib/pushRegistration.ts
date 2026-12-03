@@ -71,6 +71,50 @@ export async function registerPushDevice(
   };
 }
 
+export async function registerCommunityPushDevice(
+  location: {
+    latitude: number;
+    longitude: number;
+    locationUpdatedAt: string;
+  },
+  askPermission: boolean,
+): Promise<PushRegistrationResult> {
+  if (!supabase) {
+    return {support: 'not-configured', message: 'Supabase is not configured.'};
+  }
+  const result = await getBrowserPushToken(askPermission);
+  if (!result.token) return result;
+  const {data: sessionData, error: sessionError} = await supabase.auth.getSession();
+  if (sessionError || !sessionData.session?.access_token) {
+    throw new Error(
+      sessionError?.message || 'Sign in before enabling push notifications.',
+    );
+  }
+  const response = await fetch('/api/community-sos', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${sessionData.session.access_token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      action: 'enable-notifications',
+      fcmToken: result.token,
+      deviceName: navigator.userAgent.slice(0, 160),
+      ...location,
+    }),
+  });
+  const registrationResponse = (await response.json()) as {error?: string};
+  if (!response.ok) {
+    throw new Error(
+      registrationResponse.error || 'Could not enable nearby notifications.',
+    );
+  }
+  return {
+    ...result,
+    message: 'Nearby community SOS notifications are enabled on this device.',
+  };
+}
+
 export async function disablePushDevice(): Promise<void> {
   if (!supabase) throw new Error('Supabase is not configured.');
   const deviceId =
@@ -172,7 +216,11 @@ async function getBrowserPushToken(
 }
 
 export async function listenForForegroundPush(
-  handleMessage: (title: string, body: string) => void,
+  handleMessage: (
+    title: string,
+    body: string,
+    data?: Record<string, string>,
+  ) => void,
 ): Promise<() => void> {
   const config = firebaseConfig();
   if (!config || typeof window === 'undefined' || !('Notification' in window)) {
@@ -196,6 +244,7 @@ export async function listenForForegroundPush(
     handleMessage(
       payload.data?.title || 'CycloneSafe SOS',
       payload.data?.body || 'A family member has an SOS alert.',
+      payload.data,
     );
   });
 }
