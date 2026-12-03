@@ -31,6 +31,15 @@ import {
   haversineDistanceKm,
   type GpsLocationState,
 } from '../lib/location';
+import {
+  fetchCommunityDisasterReports,
+  type CommunityDisasterReport,
+} from '../lib/communityDisasterReports';
+import {
+  formatSupabaseDbError,
+  requireAuthenticatedUserId,
+  supabase,
+} from '../lib/supabase';
 
 export type {EmergencyCategory} from '../lib/googlePlaces';
 
@@ -59,6 +68,7 @@ interface RouteSummary {
 }
 
 interface LiveMapViewProps {
+  userId: string | null;
   gps: GpsLocationState;
   onRefreshGps: () => void;
   initialCategory?: EmergencyCategory;
@@ -71,6 +81,7 @@ interface LastPlacesSearch {
 }
 
 export function LiveMapView({
+  userId,
   gps,
   onRefreshGps,
   initialCategory = 'hospital',
@@ -87,6 +98,20 @@ export function LiveMapView({
   const [selectedPlace, setSelectedPlace] = useState<NearbyPlace | null>(null);
   const [loadingPlaces, setLoadingPlaces] = useState(false);
   const [placesError, setPlacesError] = useState<string | null>(null);
+  const [disasterReports, setDisasterReports] = useState<
+    CommunityDisasterReport[]
+  >([]);
+  const [selectedDisasterReport, setSelectedDisasterReport] =
+    useState<CommunityDisasterReport | null>(null);
+  const [loadingDisasterReports, setLoadingDisasterReports] = useState(false);
+  const [disasterReportsError, setDisasterReportsError] = useState<string | null>(
+    null,
+  );
+  const [reporterNamesError, setReporterNamesError] = useState<string | null>(
+    null,
+  );
+  const [disasterReportsRealtimeError, setDisasterReportsRealtimeError] =
+    useState<string | null>(null);
   const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
@@ -97,6 +122,73 @@ export function LiveMapView({
   const lastPlacesSearchRef = useRef<LastPlacesSearch | null>(null);
   const previousInitialCategoryRef = useRef(initialCategory);
   const routeAbortRef = useRef<AbortController | null>(null);
+
+  const loadCommunityReports = useCallback(async () => {
+    const client = supabase;
+    if (!client || !userId) {
+      setDisasterReports([]);
+      setLoadingDisasterReports(false);
+      return;
+    }
+
+    setLoadingDisasterReports(true);
+    setDisasterReportsError(null);
+    try {
+      await requireAuthenticatedUserId(userId);
+      const result = await fetchCommunityDisasterReports(client);
+      setDisasterReports(result.reports);
+      setReporterNamesError(
+        result.reporterNamesError
+          ? formatSupabaseDbError(result.reporterNamesError)
+          : null,
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Failed to load disaster reports.';
+      setDisasterReportsError(formatSupabaseDbError(message));
+    } finally {
+      setLoadingDisasterReports(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    void loadCommunityReports();
+  }, [loadCommunityReports]);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !userId) return;
+    let disposed = false;
+    const channel = client
+      .channel(`community-disaster-reports-map-${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'disaster_reports',
+        },
+        () => {
+          if (!disposed) void loadCommunityReports();
+        },
+      )
+      .subscribe((status) => {
+        if (disposed) return;
+        if (status === 'SUBSCRIBED') {
+          setDisasterReportsRealtimeError(null);
+          void loadCommunityReports();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setDisasterReportsRealtimeError(
+            t('Could not connect to live report updates.'),
+          );
+        }
+      });
+
+    return () => {
+      disposed = true;
+      void client.removeChannel(channel);
+    };
+  }, [loadCommunityReports, t, userId]);
 
   useEffect(() => {
     if (previousInitialCategoryRef.current === initialCategory) return;
@@ -319,10 +411,20 @@ export function LiveMapView({
   };
 
   const handleSelectPlace = (place: NearbyPlace) => {
+    setSelectedDisasterReport(null);
     setSelectedPlace(place);
     setCenter({lat: place.lat, lng: place.lng});
     setZoom(15);
     map?.setCenter({lat: place.lat, lng: place.lng});
+    map?.setZoom(15);
+  };
+
+  const handleSelectDisasterReport = (report: CommunityDisasterReport) => {
+    setSelectedPlace(null);
+    setSelectedDisasterReport(report);
+    setCenter({lat: report.latitude, lng: report.longitude});
+    setZoom(15);
+    map?.setCenter({lat: report.latitude, lng: report.longitude});
     map?.setZoom(15);
   };
 
@@ -528,7 +630,10 @@ export function LiveMapView({
                   key={place.id}
                   position={{lat: place.lat, lng: place.lng}}
                   title={place.name || t('Unnamed mapped place')}
-                  onClick={() => setSelectedPlace(place)}
+                  onClick={() => {
+                    setSelectedDisasterReport(null);
+                    setSelectedPlace(place);
+                  }}
                 >
                   <Pin
                     background={placeCategory.pinColor}
@@ -538,6 +643,27 @@ export function LiveMapView({
                 </AdvancedMarker>
               );
             })}
+
+            {disasterReports
+              .filter(
+                (report) =>
+                  Number.isFinite(report.latitude) &&
+                  Number.isFinite(report.longitude),
+              )
+              .map((report) => (
+                <AdvancedMarker
+                  key={`disaster-report-${report.id}`}
+                  position={{lat: report.latitude, lng: report.longitude}}
+                  title={`${t(report.disaster_category)} · ${report.locality || t('Community Disaster Reports')}`}
+                  onClick={() => handleSelectDisasterReport(report)}
+                >
+                  <Pin
+                    background="#7C3AED"
+                    borderColor="#4C1D95"
+                    glyphColor="#FFFFFF"
+                  />
+                </AdvancedMarker>
+              ))}
 
             {selectedPlace && (
               <InfoWindow
@@ -566,6 +692,48 @@ export function LiveMapView({
                     className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-700 underline"
                   >
                     {t('Directions in Google Maps')}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </InfoWindow>
+            )}
+
+            {selectedDisasterReport && (
+              <InfoWindow
+                position={{
+                  lat: selectedDisasterReport.latitude,
+                  lng: selectedDisasterReport.longitude,
+                }}
+                onCloseClick={() => setSelectedDisasterReport(null)}
+              >
+                <div className="max-w-[280px] space-y-1 text-slate-900">
+                  <p className="font-semibold text-sm">
+                    {t(selectedDisasterReport.disaster_category)}
+                  </p>
+                  {selectedDisasterReport.locality && (
+                    <p className="text-xs text-slate-700">
+                      {selectedDisasterReport.locality}
+                    </p>
+                  )}
+                  <p className="text-xs text-slate-700">
+                    {selectedDisasterReport.description}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {t('Reported by {{name}}', {
+                      name:
+                        selectedDisasterReport.reporter_name ||
+                        t('Community member'),
+                    })}
+                    {' · '}
+                    {new Date(selectedDisasterReport.created_at).toLocaleString()}
+                  </p>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${selectedDisasterReport.latitude},${selectedDisasterReport.longitude}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 underline"
+                  >
+                    {t('Open location in Google Maps')}
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 </div>
@@ -659,6 +827,86 @@ export function LiveMapView({
           )}
 
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100 p-2">
+            {userId && (
+              <section className="mb-2 rounded-lg border border-violet-100 bg-violet-50/60">
+                <div className="flex items-center justify-between gap-2 p-3">
+                  <div>
+                    <h3 className="text-xs font-semibold text-slate-900">
+                      {t('Community Disaster Reports')} ({disasterReports.length})
+                    </h3>
+                    <p className="mt-0.5 text-[11px] text-slate-600">
+                      {t('Select a community report to view it on the map.')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadCommunityReports()}
+                    disabled={loadingDisasterReports}
+                    aria-label={t('Refresh reports')}
+                    className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${loadingDisasterReports ? 'animate-spin' : ''}`}
+                    />
+                    {loadingDisasterReports ? t('Loading...') : t('Refresh')}
+                  </button>
+                </div>
+
+                {loadingDisasterReports && (
+                  <p className="px-3 pb-3 text-xs text-slate-600">
+                    {t('Loading community reports...')}
+                  </p>
+                )}
+                {disasterReportsError && (
+                  <p role="alert" className="mx-3 mb-3 rounded bg-red-50 p-2 text-xs text-red-800">
+                    {t('Failed to load disaster reports.')}: {disasterReportsError}
+                  </p>
+                )}
+                {reporterNamesError && (
+                  <p role="status" className="mx-3 mb-3 rounded bg-amber-50 p-2 text-xs text-amber-900">
+                    {t('Could not load reporter names: {{error}}', {
+                      error: reporterNamesError,
+                    })}
+                  </p>
+                )}
+                {disasterReportsRealtimeError && (
+                  <p role="status" className="mx-3 mb-3 rounded bg-amber-50 p-2 text-xs text-amber-900">
+                    {disasterReportsRealtimeError}
+                  </p>
+                )}
+                {!loadingDisasterReports &&
+                  !disasterReportsError &&
+                  disasterReports.length === 0 && (
+                    <p className="px-3 pb-3 text-xs text-slate-600">
+                      {t('No community disaster reports yet.')}
+                    </p>
+                  )}
+                {disasterReports.map((report) => (
+                  <button
+                    key={report.id}
+                    type="button"
+                    onClick={() => handleSelectDisasterReport(report)}
+                    className={`w-full border-t border-violet-100 p-3 text-left transition-colors ${
+                      selectedDisasterReport?.id === report.id
+                        ? 'bg-violet-100'
+                        : 'hover:bg-violet-50'
+                    }`}
+                  >
+                    <span className="block text-xs font-semibold text-slate-900">
+                      {t(report.disaster_category)}
+                      {report.locality ? ` · ${report.locality}` : ''}
+                    </span>
+                    <span className="mt-0.5 block line-clamp-2 text-xs text-slate-700">
+                      {report.description}
+                    </span>
+                    <span className="mt-1 block text-[11px] text-slate-500">
+                      {new Date(report.created_at).toLocaleString()}
+                    </span>
+                  </button>
+                ))}
+              </section>
+            )}
+
             {loadingPlaces && (
               <div className="p-6 text-center text-xs text-slate-500">
                 {t('Searching Google Places...')}

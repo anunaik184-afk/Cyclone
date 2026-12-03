@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
   AlertTriangle,
@@ -9,7 +9,17 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
-import {type GpsLocationState} from '../lib/location';
+import {PushNotificationControl} from './PushNotificationControl';
+import {
+  getLastKnownLocation,
+  saveLastKnownLocation,
+  type GpsLocationState,
+} from '../lib/location';
+import {
+  getGpsFallbackLocation,
+  resolveSosLocation,
+  type SosLocation,
+} from '../lib/sosLocation';
 import {
   formatSupabaseDbError,
   requireAuthenticatedUserId,
@@ -17,6 +27,11 @@ import {
   type EmergencyContact,
   type SosAlert,
 } from '../lib/supabase';
+import {
+  buildMultiContactShareLinks,
+  buildSosShareMessage,
+  selectShareContacts,
+} from '../lib/sosSharing';
 
 interface SosViewProps {
   userId: string;
@@ -28,6 +43,94 @@ type TranslationMessage = {
   key: string;
   values?: Record<string, string | number>;
 };
+
+type PushDeliveryStatus = 'sending' | 'sent' | 'failed' | 'duplicate';
+
+type SosDelivery = {
+  recipientUserId: string;
+  recipientName: string;
+  deviceId: string;
+  deviceName: string;
+  status: PushDeliveryStatus;
+  error: string | null;
+};
+
+type SosApiResponse = {
+  error?: string;
+  alertId?: string;
+  createdAt?: string;
+  notificationError?: string;
+  senderName?: string;
+  pushDeliveries?: SosDelivery[];
+};
+
+const SOS_REQUEST_TIMEOUT_MS = 30000;
+
+async function requestSosApi<T extends SosApiResponse>(
+  url: string,
+  init: RequestInit = {},
+  authenticated = true,
+  timeoutMs?: number,
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (authenticated) {
+    if (!supabase) {
+      throw new Error('Supabase is not configured.');
+    }
+    const {data, error} = await supabase.auth.getSession();
+    const accessToken = data.session?.access_token;
+    if (error || !accessToken) {
+      throw new Error(
+        error?.message || 'Authenticated Supabase session is missing or expired.',
+      );
+    }
+    headers.set('Authorization', `Bearer ${accessToken}`);
+  }
+  if (init.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const controller = timeoutMs === undefined ? null : new AbortController();
+  const timeout =
+    controller && timeoutMs !== undefined
+      ? window.setTimeout(() => controller.abort(), timeoutMs)
+      : null;
+  try {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...init,
+        headers,
+        ...(controller ? {signal: controller.signal} : {}),
+      });
+    } catch (error) {
+      if (controller?.signal.aborted) throw error;
+      throw new Error(
+        `Backend connection failed. Check that the SOS API is available at ${url} and try again.`,
+      );
+    }
+    let result: T;
+    try {
+      result = (await response.json()) as T;
+    } catch {
+      throw new Error(
+        `SOS backend returned an invalid response (${response.status}).`,
+      );
+    }
+    if (!response.ok) {
+      throw new Error(result.error || `SOS request failed (${response.status}).`);
+    }
+    return result;
+  } catch (error) {
+    if (controller?.signal.aborted) {
+      throw new Error(
+        `SOS request timed out after ${Math.round((timeoutMs ?? SOS_REQUEST_TIMEOUT_MS) / 1000)} seconds. Check SOS history before sending another alert.`,
+      );
+    }
+    throw error;
+  } finally {
+    if (timeout !== null) window.clearTimeout(timeout);
+  }
+}
 
 const ALERT_TYPES = [
   'Medical Emergency',
@@ -43,7 +146,24 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
   const [alertType, setAlertType] = useState(ALERT_TYPES[0]);
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submissionInProgress = useRef(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [deliveryAlertId, setDeliveryAlertId] = useState<string | null>(null);
+  const [deliveries, setDeliveries] = useState<SosDelivery[]>([]);
+  const [shareUserName, setShareUserName] = useState('');
+  const [selectedShareContactIds, setSelectedShareContactIds] = useState<string[]>([]);
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const [shareAlert, setShareAlert] = useState<{
+    emergencyType: string;
+    details: string;
+    createdAt: string;
+    latitude: number | null;
+    longitude: number | null;
+  } | null>(null);
+  const shareSelectionInitialized = useRef(false);
+  const [locationNotice, setLocationNotice] = useState('');
+  const [lastLocation, setLastLocation] = useState<SosLocation | null>(null);
   const [statusNotice, setStatusNotice] = useState<
     TranslationMessage | string | null
   >(null);
@@ -65,11 +185,11 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
     setErrorMsg(null);
     try {
       const verifiedUserId = await requireAuthenticatedUserId(userId);
-      const [sosRes, contactsRes] = await Promise.all([
+      const [sosRes, contactsRes, profileRes] = await Promise.all([
         supabase
           .from('sos_alerts')
           .select(
-            'id, user_id, emergency_type, emergency_details, latitude, longitude, location, status, created_at, updated_at',
+            'id, user_id, emergency_type, emergency_details, latitude, longitude, location, location_source, location_updated_at, status, created_at, updated_at',
           )
           .eq('user_id', verifiedUserId)
           .order('created_at', {ascending: false}),
@@ -80,6 +200,11 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
           )
           .eq('user_id', verifiedUserId)
           .order('priority', {ascending: true}),
+        supabase
+          .from('profiles')
+          .select('full_name')
+          .eq('id', verifiedUserId)
+          .maybeSingle(),
       ]);
 
       if (sosRes.error) {
@@ -88,22 +213,159 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
       if (contactsRes.error) {
         throw new Error(formatSupabaseDbError(contactsRes.error.message));
       }
+      if (profileRes.error) {
+        throw new Error(formatSupabaseDbError(profileRes.error.message));
+      }
       setHistory((sosRes.data as SosAlert[]) ?? []);
       setContacts((contactsRes.data as EmergencyContact[]) ?? []);
+      if (!shareUserName && profileRes.data?.full_name) {
+        setShareUserName(profileRes.data.full_name);
+      }
+      if (!shareSelectionInitialized.current) {
+        setSelectedShareContactIds(
+          selectShareContacts(
+            (contactsRes.data as EmergencyContact[]) ?? [],
+            ((contactsRes.data as EmergencyContact[]) ?? []).map((contact) => contact.id),
+          ).map((contact) => contact.id),
+        );
+        shareSelectionInitialized.current = true;
+      } else {
+        const validContactIds = new Set(
+          ((contactsRes.data as EmergencyContact[]) ?? []).map((contact) => contact.id),
+        );
+        setSelectedShareContactIds((current) =>
+          current.filter((contactId) => validContactIds.has(contactId)),
+        );
+      }
+      const latestAlert = (sosRes.data as SosAlert[] | null)?.[0];
+      if (latestAlert) {
+        setDeliveryAlertId(latestAlert.id);
+        setShareAlert({
+          emergencyType: latestAlert.emergency_type,
+          details: latestAlert.emergency_details,
+          createdAt: latestAlert.created_at,
+          latitude: latestAlert.latitude,
+          longitude: latestAlert.longitude,
+        });
+        const statusResult = await requestSosApi<SosApiResponse>(
+          `/api/sos?alertId=${encodeURIComponent(latestAlert.id)}`,
+        );
+        setDeliveries(statusResult.pushDeliveries ?? []);
+        setLastLocation({
+          lat: latestAlert.latitude,
+          lng: latestAlert.longitude,
+          source: latestAlert.location_source,
+          updatedAt: latestAlert.location_updated_at,
+        });
+        setLocationNotice(
+          latestAlert.location_source === 'unavailable'
+            ? 'Location was unavailable when this SOS alert was recorded.'
+            : latestAlert.location_source === 'last_known' &&
+                latestAlert.location_updated_at
+              ? `Last known location from ${new Date(latestAlert.location_updated_at).toLocaleString()}.`
+              : '',
+        );
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load SOS history.';
       setErrorMsg(formatSupabaseDbError(msg));
     } finally {
       setLoadingHistory(false);
     }
-  }, [userId]);
+  }, [shareUserName, userId]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  const handleTriggerSos = async (e: React.FormEvent) => {
+  const sendConfirmedSos = useCallback(async () => {
+    if (submissionInProgress.current) return;
+    submissionInProgress.current = true;
+    setSubmitting(true);
+    setErrorMsg(null);
+    setStatusNotice(null);
+    try {
+      if (!supabase) {
+        throw new Error('Supabase is not configured.');
+      }
+      await requireAuthenticatedUserId(userId);
+      setLocationNotice('Getting your location...');
+      const requestPosition =
+        typeof navigator !== 'undefined' && navigator.geolocation
+          ? (options: PositionOptions) =>
+              new Promise<GeolocationPosition>((resolve, reject) => {
+                navigator.geolocation.getCurrentPosition(resolve, reject, options);
+              })
+          : null;
+      const {location, message: locationMessage} = await resolveSosLocation(
+        requestPosition,
+        () =>
+          getGpsFallbackLocation(gps) ?? getLastKnownLocation(userId),
+        (knownLocation) => saveLastKnownLocation(userId, knownLocation),
+        setLocationNotice,
+      );
+      setLastLocation(location);
+      setLocationNotice(locationMessage);
+      setDeliveries([]);
+      const details =
+        message.trim() || `Emergency SOS (${alertType}) triggered by user.`;
+      const result = await requestSosApi<SosApiResponse>('/api/sos', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'create',
+          emergencyType: alertType,
+          details,
+          latitude: location.lat,
+          longitude: location.lng,
+          locationSource: location.source,
+          locationUpdatedAt: location.updatedAt,
+        }),
+      }, true, SOS_REQUEST_TIMEOUT_MS);
+      if (!result.alertId) {
+        throw new Error('Server did not confirm the SOS alert.');
+      }
+      setDeliveryAlertId(result.alertId);
+      setShareUserName(result.senderName || shareUserName);
+      setShareAlert({
+        emergencyType: alertType,
+        details,
+        createdAt: result.createdAt || new Date().toISOString(),
+        latitude: location.lat,
+        longitude: location.lng,
+      });
+      setDeliveries(result.pushDeliveries ?? []);
+      setStatusNotice({
+        key: 'SOS alert recorded (ID: {{id}}). Push notification results are shown for accepted family devices.',
+        values: {id: result.alertId},
+      });
+      setMessage('');
+      void loadData();
+      if (result.notificationError) {
+        setErrorMsg(`${t('Push notification failed')}: ${result.notificationError}`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'SOS alert could not be sent.';
+      setErrorMsg(formatSupabaseDbError(msg));
+    } finally {
+      submissionInProgress.current = false;
+      setSubmitting(false);
+    }
+  }, [alertType, gps, loadData, message, shareUserName, t, userId]);
+
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown === 0) {
+      setCountdown(null);
+      void sendConfirmedSos();
+      return;
+    }
+    const timeout = window.setTimeout(() => setCountdown(countdown - 1), 1000);
+    return () => window.clearTimeout(timeout);
+  }, [countdown, sendConfirmedSos]);
+
+  const handleTriggerSos = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || countdown !== null) return;
     setErrorMsg(null);
     setStatusNotice(null);
 
@@ -111,55 +373,13 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
       setErrorMsg('Supabase is not configured.');
       return;
     }
-
-    if (gps.status !== 'ready' || gps.lat === null || gps.lng === null) {
-      setErrorMsg(
-        t('Real GPS coordinates are required before recording an SOS alert. Enable location access and retry.'),
-      );
-      return;
-    }
-
-    const finalMessage =
-      message.trim() || `Emergency SOS (${alertType}) triggered by user.`;
-
-    setSubmitting(true);
-    try {
-      const verifiedUserId = await requireAuthenticatedUserId(userId);
-      const nowIso = new Date().toISOString();
-      const locationText = `${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}`;
-
-      const {data, error} = await supabase
-        .from('sos_alerts')
-        .insert({
-          user_id: verifiedUserId,
-          emergency_type: alertType,
-          emergency_details: finalMessage,
-          latitude: gps.lat,
-          longitude: gps.lng,
-          location: locationText,
-          status: 'ACTIVE',
-          updated_at: nowIso,
-        })
-        .select()
-        .single();
-
-      if (error || !data) {
-        throw new Error(error?.message || 'Database did not confirm SOS insertion.');
-      }
-
-      setStatusNotice({
-        key: 'SOS alert logged to Supabase (ID: {{id}}). Note: CycloneSafe does not automatically dispatch public responders — dial 112 or notify your emergency contacts directly below.',
-        values: {id: (data as SosAlert).id},
-      });
-      setMessage('');
-      await loadData();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'SOS insertion failed.';
-      setErrorMsg(formatSupabaseDbError(msg));
-    } finally {
-      setSubmitting(false);
-    }
+    setDeliveryAlertId(null);
+    setDeliveries([]);
+    setShareAlert(null);
+    setCountdown(5);
   };
+
+  const cancelCountdown = () => setCountdown(null);
 
   const handleResolveSos = async (alertId: string) => {
     if (!supabase) return;
@@ -197,18 +417,28 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
     }
   };
 
-  const buildMapsLink = () =>
-    gps.lat !== null && gps.lng !== null
-      ? `https://maps.google.com/?q=${gps.lat.toFixed(5)},${gps.lng.toFixed(5)}`
-      : 'GPS pending';
+  const buildMapsLink = () => {
+    const position =
+      lastLocation?.lat !== null &&
+      lastLocation?.lat !== undefined &&
+      lastLocation.lng !== null
+        ? {lat: lastLocation.lat, lng: lastLocation.lng}
+        : gps.lat !== null && gps.lng !== null
+          ? {lat: gps.lat, lng: gps.lng}
+          : null;
+    return position
+      ? `https://maps.google.com/?q=${position.lat.toFixed(5)},${position.lng.toFixed(5)}`
+      : 'Location unavailable';
+  };
 
   const buildSmsHref = (phone: string) => {
     const body = encodeURIComponent(
-      t('CycloneSafe SOS ({{type}}): {{message}} Location: {{location}}', {
-        type: t(alertType),
-        message: message.trim() || t('Need immediate assistance.'),
-        location: buildMapsLink(),
-      }),
+      shareMessage ||
+        t('CycloneSafe SOS ({{type}}): {{message}} Location: {{location}}', {
+          type: t(alertType),
+          message: message.trim() || t('Need immediate assistance.'),
+          location: buildMapsLink(),
+        }),
     );
     return `sms:${phone}?body=${body}`;
   };
@@ -218,19 +448,49 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
       t('CycloneSafe SOS Alert: {{type}}', {type: t(alertType)}),
     );
     const body = encodeURIComponent(
-      t(
-        'Emergency SOS recorded.\nType: {{type}}\nMessage: {{message}}\nGPS Coordinates: {{latitude}}, {{longitude}}\nMap: {{location}}',
-        {
-          type: t(alertType),
-          message: message.trim() || t('Immediate help requested.'),
-          latitude: gps.lat ?? 'N/A',
-          longitude: gps.lng ?? 'N/A',
-          location: buildMapsLink(),
-        },
-      ),
+      shareMessage ||
+        t(
+          'Emergency SOS recorded.\nType: {{type}}\nMessage: {{message}}\nGPS Coordinates: {{latitude}}, {{longitude}}\nMap: {{location}}',
+          {
+            type: t(alertType),
+            message: message.trim() || t('Immediate help requested.'),
+            latitude: gps.lat ?? 'N/A',
+            longitude: gps.lng ?? 'N/A',
+            location: buildMapsLink(),
+          },
+        ),
     );
     return `mailto:${email}?subject=${subject}&body=${body}`;
   };
+
+  const selectedShareContacts = selectShareContacts(
+    contacts,
+    selectedShareContactIds,
+  );
+  const shareMessage = shareAlert
+    ? buildSosShareMessage({
+        userName: shareUserName || t('CycloneSafe user'),
+        emergencyType: t(shareAlert.emergencyType),
+        details: shareAlert.details,
+        createdAt: shareAlert.createdAt,
+        latitude: shareAlert.latitude,
+        longitude: shareAlert.longitude,
+        labels: {
+          title: t('CycloneSafe SOS Alert'),
+          name: t('Name'),
+          emergency: t('Emergency Type'),
+          details: t('Emergency Details'),
+          dateTime: t('Date and time'),
+          location: t('Current location'),
+          maps: t('Google Maps'),
+          unavailable: t('Unavailable'),
+        },
+      })
+    : '';
+  const shareLinks =
+    selectedShareContacts.length > 0 && shareMessage
+      ? buildMultiContactShareLinks(selectedShareContacts, shareMessage)
+      : null;
 
   return (
     <div className="space-y-6">
@@ -240,13 +500,23 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
             {t('SOS Emergency System')}
           </h1>
           <p className="text-xs text-slate-600 mt-1 font-mono tabular-nums">
-            {gps.status === 'ready' && gps.lat !== null && gps.lng !== null
-              ? `${t('Live GPS Fix')}: ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}`
-              : t('Live GPS location required for SOS logging')}
+            {lastLocation?.source === 'unavailable'
+              ? t('Location unavailable')
+              : lastLocation?.source === 'last_known' &&
+                  lastLocation.lat !== null &&
+                  lastLocation.lng !== null
+                ? `${t('Last known GPS Fix')}: ${lastLocation.lat.toFixed(5)}, ${lastLocation.lng.toFixed(5)} · ${lastLocation.updatedAt ? new Date(lastLocation.updatedAt).toLocaleString() : ''}`
+                : lastLocation?.lat !== null &&
+                    lastLocation?.lat !== undefined &&
+                    lastLocation.lng !== null
+                  ? `${t('Live GPS Fix')}: ${lastLocation.lat.toFixed(5)}, ${lastLocation.lng.toFixed(5)}`
+              : gps.status === 'ready' && gps.lat !== null && gps.lng !== null
+                ? `${t('Live GPS Fix')}: ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}`
+              : t('Location unavailable; SOS can still be sent.')}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onRefreshGps}
@@ -256,13 +526,15 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
           </button>
           <a
             href="tel:112"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-red-600 text-white rounded-lg hover:bg-red-700 whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-5 py-3 text-lg font-bold bg-red-600 text-white rounded-lg hover:bg-red-700 whitespace-nowrap"
           >
-            <Phone className="w-3.5 h-3.5" />
+            <Phone className="w-5 h-5" />
             <span>{t('Call 112 Now')}</span>
           </a>
         </div>
       </div>
+
+      <PushNotificationControl userId={userId} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
@@ -287,14 +559,21 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
             </div>
           )}
 
+          {locationNotice && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+              {locationNotice}
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1.5">
               {t('Emergency Type')}
             </label>
             <select
+              disabled={submitting || countdown !== null}
               value={alertType}
               onChange={(e) => setAlertType(e.target.value)}
-              className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
+              className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:opacity-60"
             >
               {ALERT_TYPES.map((type) => (
                 <option key={type} value={type}>
@@ -310,26 +589,56 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
             </label>
             <textarea
               rows={3}
+              disabled={submitting || countdown !== null}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={t('Describe people trapped, injuries, floor/landmark, or hazards...')}
-              className="w-full p-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+              className="w-full p-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:opacity-60"
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full h-12 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-semibold text-sm rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer"
-          >
-            <ShieldAlert className="w-4 h-4" />
-            <span>{submitting ? t('Saving SOS to Supabase...') : t('Record SOS Alert')}</span>
-          </button>
+          {countdown !== null ? (
+            <div className="space-y-2">
+              <p role="status" aria-live="assertive" className="text-center text-sm font-bold text-red-700">
+                {t('SOS alert will be sent in {{count}} seconds.', {count: countdown})}
+              </p>
+              <button
+                type="button"
+                onClick={cancelCountdown}
+                className="w-full h-12 bg-white border-2 border-slate-400 text-slate-900 font-semibold text-sm rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                {t('Cancel SOS')}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full h-12 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-semibold text-sm rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <ShieldAlert className="w-4 h-4" />
+              <span>
+                {submitting
+                  ? t('Sending SOS alerts...')
+                  : t('Record SOS Alert')}
+              </span>
+            </button>
+          )}
 
           <div className="pt-3 border-t border-slate-200">
-            <h3 className="text-xs font-semibold text-slate-900 mb-2">
-              {t('Notify Saved Emergency Contacts')}
-            </h3>
+            <button
+              type="button"
+              onClick={() => setSharingOpen((open) => !open)}
+              aria-expanded={sharingOpen}
+              className="text-left text-xs font-semibold text-slate-900 underline underline-offset-2"
+            >
+              {t('Share SOS with Emergency Contacts')}
+            </button>
+            {sharingOpen && (
+              <>
+            <p className="mb-3 text-xs text-slate-600">
+              {t('Choose one or more of your saved private contacts. Review the prepared message and send it yourself.')}
+            </p>
             {contacts.length === 0 ? (
               <p className="text-xs text-slate-500">
                 {t('No emergency contacts saved yet. Add contacts in Family Safety.')}
@@ -337,39 +646,136 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
             ) : (
               <div className="space-y-2">
                 {contacts.map((c) => (
-                  <div
-                    key={c.id}
-                    className="flex items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900 truncate">
-                        {c.contact_name} · {c.relationship}
-                      </p>
-                      <p className="text-xs font-mono text-slate-600">{c.phone}</p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <a
-                        href={buildSmsHref(c.phone)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 hover:bg-slate-100"
-                      >
-                        <MessageSquare className="w-3 h-3" />
-                        <span>SMS</span>
-                      </a>
-                      {c.email && (
-                        <a
-                          href={buildMailtoHref(c.email)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 hover:bg-slate-100"
-                        >
-                          <Mail className="w-3 h-3" />
-                          <span>{t('Email')}</span>
-                        </a>
-                      )}
+                  <div key={c.id} className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                          <input
+                            type="checkbox"
+                            disabled={c.phone.replace(/\D/g, '') === '112'}
+                            checked={
+                              c.phone.replace(/\D/g, '') !== '112' &&
+                              selectedShareContactIds.includes(c.id)
+                            }
+                            onChange={(event) =>
+                              setSelectedShareContactIds((current) =>
+                                event.target.checked
+                                  ? [...new Set([...current, c.id])]
+                                  : current.filter((id) => id !== c.id),
+                              )
+                            }
+                          />
+                          <span className="truncate">{c.contact_name} · {c.relationship}</span>
+                        </label>
+                        <p className="ml-6 text-xs font-mono text-slate-600">{c.phone}</p>
+                        {c.phone.replace(/\D/g, '') === '112' && (
+                          <p className="ml-6 text-[11px] text-amber-800">
+                            {t('The emergency helpline cannot be included in message sharing.')}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {c.phone.replace(/\D/g, '') !== '112' && (
+                          <a
+                            href={buildSmsHref(c.phone)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 hover:bg-slate-100"
+                          >
+                            <MessageSquare className="w-3 h-3" />
+                            <span>SMS</span>
+                          </a>
+                        )}
+                        {c.email && (
+                          <a
+                            href={buildMailtoHref(c.email)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 hover:bg-slate-100"
+                          >
+                            <Mail className="w-3 h-3" />
+                            <span>{t('Email')}</span>
+                          </a>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
             )}
+            {contacts.length > 0 && (
+              <div className="mt-3 space-y-2">
+                {!shareAlert && (
+                  <p className="text-xs text-amber-800">
+                    {t('Record an SOS alert first to prepare a message with its saved date and location.')}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={shareLinks?.smsUrl || undefined}
+                    aria-disabled={!shareLinks}
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold ${
+                      shareLinks
+                        ? 'bg-slate-900 text-white hover:bg-slate-800'
+                        : 'pointer-events-none bg-slate-300 text-slate-600'
+                    }`}
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                    {t('Share by SMS')}
+                  </a>
+                  <a
+                    href={shareLinks?.whatsappUrl || undefined}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-disabled={!shareLinks}
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold ${
+                      shareLinks
+                        ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+                        : 'pointer-events-none bg-slate-300 text-slate-600'
+                    }`}
+                  >
+                    {t('Share by WhatsApp')}
+                  </a>
+                </div>
+                <p className="text-[11px] text-slate-600">
+                  {selectedShareContacts.length > 1
+                    ? t('{{count}} contacts selected. WhatsApp opens its contact picker; choose recipients and send manually.', {count: selectedShareContacts.length})
+                    : t('Opening a sharing app does not send or deliver a message. Review and send it yourself.')}
+                </p>
+              </div>
+            )}
+              </>
+            )}
           </div>
+
+          {deliveryAlertId && (
+            <div className="pt-3 border-t border-slate-200">
+              <h3 className="mb-2 text-xs font-semibold text-slate-900">
+                {t('Family push delivery results')}
+              </h3>
+              {deliveries.length === 0 ? (
+                <p className="text-xs text-slate-600">
+                  {t('No accepted family devices were registered for push notifications.')}
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {deliveries.map((delivery) => (
+                    <li key={delivery.deviceId} className="rounded-md bg-slate-50 p-2 text-xs">
+                      <p className="font-semibold text-slate-800">
+                        {delivery.recipientName} · {delivery.deviceName}
+                      </p>
+                      <p className={delivery.status === 'sent' ? 'text-emerald-700' : 'text-red-700'}>
+                        {delivery.status === 'sent'
+                          ? t('Push notification accepted by Firebase')
+                          : delivery.status === 'duplicate'
+                            ? t('Duplicate push skipped')
+                            : delivery.status === 'sending'
+                              ? t('Push notification is being sent')
+                              : t('Push notification failed')}
+                      </p>
+                      {delivery.error && <p className="text-red-700">{delivery.error}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </form>
 
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5">
@@ -425,7 +831,11 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
                   </div>
                   <p className="text-xs text-slate-700 mt-1">{item.emergency_details}</p>
                   <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
-                    {item.location || `${item.latitude.toFixed(5)}, ${item.longitude.toFixed(5)}`} ·{' '}
+                    {item.location ||
+                      (item.latitude !== null && item.longitude !== null
+                        ? `${item.latitude.toFixed(5)}, ${item.longitude.toFixed(5)}`
+                        : t('Location unavailable'))}{' '}
+                    ·{' '}
                     {new Date(item.created_at).toLocaleString()}
                   </p>
                 </div>

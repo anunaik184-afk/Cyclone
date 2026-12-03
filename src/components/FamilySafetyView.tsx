@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {AlertTriangle, CheckCircle2, Pencil, Plus, Trash2} from 'lucide-react';
+import {FamilyRealtimeStatusPanel} from './FamilyRealtimeStatusPanel';
 import {
   formatSupabaseDbError,
   requireAuthenticatedUserId,
@@ -11,6 +12,7 @@ import {
 
 interface FamilySafetyViewProps {
   userId: string;
+  currentPhone: string | null;
 }
 
 type TranslationMessage = {
@@ -18,7 +20,7 @@ type TranslationMessage = {
   values?: Record<string, string | number>;
 };
 
-export function FamilySafetyView({userId}: FamilySafetyViewProps) {
+export function FamilySafetyView({userId, currentPhone}: FamilySafetyViewProps) {
   const {t} = useTranslation();
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
@@ -38,7 +40,6 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [mName, setMName] = useState('');
   const [mRel, setMRel] = useState('');
-  const [mPhone, setMPhone] = useState('');
   const [mBlood, setMBlood] = useState('');
   const [mStatus, setMStatus] = useState('Safe');
 
@@ -97,7 +98,6 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
     setEditingMemberId(null);
     setMName('');
     setMRel('');
-    setMPhone('');
     setMBlood('');
     setMStatus('Safe');
   };
@@ -121,9 +121,8 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
 
     const cleanName = mName.trim();
     const cleanRel = mRel.trim();
-    const cleanPhone = mPhone.trim();
-    if (!cleanName || !cleanRel || !cleanPhone) {
-      setErrorMsg('Full name, relationship, and phone number are required.');
+    if (!cleanName || !cleanRel) {
+      setErrorMsg('Full name and relationship are required.');
       return;
     }
 
@@ -138,7 +137,6 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
           .update({
             name: cleanName,
             relationship: cleanRel,
-            phone: cleanPhone,
             blood_group: mBlood.trim(),
             status: mStatus,
             updated_at: nowIso,
@@ -162,7 +160,8 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
             user_id: verifiedUserId,
             name: cleanName,
             relationship: cleanRel,
-            phone: cleanPhone,
+            // Keep the legacy NOT NULL column satisfied without collecting a new number.
+            phone: '',
             blood_group: mBlood.trim(),
             status: mStatus,
             notes: '',
@@ -339,12 +338,19 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
         </div>
       )}
 
+      <FamilyRealtimeStatusPanel userId={userId} currentPhone={currentPhone} />
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* Family Members Section */}
         <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
           <h2 className="font-display text-base font-semibold text-slate-900">
-            {t('Family Members')}
+            {t('Saved Family Contacts (Private)')}
           </h2>
+          <p className="text-xs text-slate-600 -mt-3">
+            {t(
+              'These existing contact records remain private to your account. Invite a registered member above to enable accepted, real-time family status sharing.',
+            )}
+          </p>
 
           <form onSubmit={handleSaveMember} className="space-y-3 pb-4 border-b border-slate-200">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -362,14 +368,6 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                 value={mRel}
                 onChange={(e) => setMRel(e.target.value)}
                 placeholder={t('Relationship (e.g. Mother)')}
-                className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
-              />
-              <input
-                type="tel"
-                required
-                value={mPhone}
-                onChange={(e) => setMPhone(e.target.value)}
-                placeholder={t('Phone (+91...)')}
                 className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
               />
               <input
@@ -424,8 +422,9 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                       {m.name} · {m.relationship}
                     </p>
                     <p className="text-xs text-slate-600 font-mono mt-0.5">
-                      {m.phone}
-                      {m.blood_group ? ` · ${t('Blood')} ${m.blood_group}` : ''} · {t(m.status)}
+                      {m.phone && `${m.phone} · `}
+                      {m.blood_group && `${t('Blood')} ${m.blood_group} · `}
+                      {t(m.status)}
                     </p>
                     {m.notes && (
                       <p className="text-xs text-slate-500 mt-0.5">{m.notes}</p>
@@ -438,7 +437,6 @@ export function FamilySafetyView({userId}: FamilySafetyViewProps) {
                         setEditingMemberId(m.id);
                         setMName(m.name);
                         setMRel(m.relationship);
-                        setMPhone(m.phone);
                         setMBlood(m.blood_group || '');
                         setMStatus(m.status || 'Safe');
                       }}

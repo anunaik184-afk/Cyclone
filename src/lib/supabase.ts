@@ -1,7 +1,7 @@
 import {createClient, type SupabaseClient} from '@supabase/supabase-js';
 
 export const SUPABASE_URL =
-  import.meta.env?.VITE_SUPABASE_URL || 'https://qpjmzqpomsitvdaxjgou.supabase.co';
+import.meta.env?.VITE_SUPABASE_URL || 'https://evzqkallvirjcigyrmap.supabase.co';
 export const SUPABASE_ANON_KEY = import.meta.env?.VITE_SUPABASE_ANON_KEY || '';
 
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -64,7 +64,7 @@ export interface UserProfile {
   id: string;
   full_name: string;
   email: string;
-  phone: string;
+  phone: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -99,9 +99,11 @@ export interface SosAlert {
   user_id: string;
   emergency_type: string;
   emergency_details: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   location: string;
+  location_source: 'fresh' | 'last_known' | 'unavailable';
+  location_updated_at: string | null;
   status: string;
   created_at: string;
   updated_at?: string;

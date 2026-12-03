@@ -15,6 +15,7 @@ import {
   formatSupabaseAuthError,
   getAuthRedirectUrl,
 } from '../lib/authConfirmation';
+import {normalizePhoneNumber} from '../lib/phoneNumber';
 import {
   isSupabaseConfigured,
   supabase,
@@ -145,16 +146,19 @@ export function AuthGate({
 
     const {data: existingProfile, error: fetchError} = await supabase
       .from('profiles')
-      .select('*')
+      .select('id, full_name, email, phone:phone_number, created_at, updated_at')
       .eq('id', userId)
       .maybeSingle();
 
     if (fetchError) {
-      return {
-        profile: null,
-        error: `Verified, but could not load existing profile: ${fetchError.message}`,
-      };
-    }
+  console.error('Profile fetch error:', fetchError);
+  console.error('Signed-in user ID:', userId);
+
+  return {
+    profile: null,
+    error: `Profile fetch failed: ${fetchError.message} (code: ${fetchError.code ?? 'unknown'})`,
+  };
+}
 
     if (existingProfile) {
       return {profile: existingProfile as UserProfile, error: null};
@@ -165,9 +169,9 @@ export function AuthGate({
       (typeof metadata?.full_name === 'string' ? metadata.full_name.trim() : '') ||
       userEmail;
     const resolvedPhone =
-      phone.trim() ||
-      (typeof metadata?.phone === 'string' ? metadata.phone.trim() : '') ||
-      '';
+      normalizePhoneNumber(typeof metadata?.phone === 'string' ? metadata.phone : null) ||
+      normalizePhoneNumber(phone) ||
+      null;
 
     const {data: insertedProfile, error: insertError} = await supabase
       .from('profiles')
@@ -175,10 +179,10 @@ export function AuthGate({
         id: userId,
         full_name: resolvedName,
         email: userEmail,
-        phone: resolvedPhone,
+        phone_number: resolvedPhone,
         updated_at: new Date().toISOString(),
       })
-      .select()
+      .select('id, full_name, email, phone:phone_number, created_at, updated_at')
       .single();
 
     if (insertError) {
@@ -434,10 +438,16 @@ export function AuthGate({
 
     const cleanName = fullName.trim();
     const cleanEmail = email.trim();
-    const cleanPhone = phone.trim();
+    const cleanPhone = normalizePhoneNumber(phone);
 
-    if (!cleanName || !cleanEmail || !cleanPhone) {
+    if (!cleanName || !cleanEmail || !phone.trim()) {
       setErrorMsg('Full name, email address, and phone number are required.');
+      return;
+    }
+    if (!cleanPhone) {
+      setErrorMsg(
+        'Enter a valid phone number. Use a 10-digit Indian number or include the country code.',
+      );
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -1068,6 +1078,8 @@ export function AuthGate({
                     <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                     <input
                       type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
                       required
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}

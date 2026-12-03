@@ -16,8 +16,10 @@ import {
   ShieldAlert,
   Tent,
   Users,
+  Wind,
 } from 'lucide-react';
 import {AuthGate} from './components/AuthGate';
+import {CycloneHistoryView} from './components/CycloneHistoryView';
 import {FamilySafetyView} from './components/FamilySafetyView';
 import {GuidelinesServicesView} from './components/GuidelinesServicesView';
 import {LanguageSelector} from './components/LanguageSelector';
@@ -25,11 +27,16 @@ import {type EmergencyCategory, LiveMapView} from './components/LiveMapView';
 import {ReportDisasterView} from './components/ReportDisasterView';
 import {SosView} from './components/SosView';
 import {WeatherView} from './components/WeatherView';
-import {isInsideIndia, type GpsLocationState} from './lib/location';
+import {
+  isInsideIndia,
+  saveLastKnownLocation,
+  type GpsLocationState,
+} from './lib/location';
 import {
   formatSupabaseAuthError,
   parseConfirmationCallbackFromUrl,
 } from './lib/authConfirmation';
+import {normalizePhoneNumber} from './lib/phoneNumber';
 import {
   formatSupabaseDbError,
   requireAuthenticatedUserId,
@@ -43,6 +50,7 @@ type NavTab =
   | 'dashboard'
   | 'map'
   | 'weather'
+  | 'cyclone-history'
   | 'sos'
   | 'report'
   | 'family'
@@ -117,6 +125,14 @@ export default function App() {
   const [settingsNotice, setSettingsNotice] = useState<
     TranslationMessage | string | null
   >(null);
+  const [profilePhone, setProfilePhone] = useState('');
+  const [profilePhoneSaving, setProfilePhoneSaving] = useState(false);
+  const [profilePhoneError, setProfilePhoneError] = useState<string | null>(null);
+  const [profilePhoneNotice, setProfilePhoneNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setProfilePhone(profile?.phone ?? '');
+  }, [profile?.id, profile?.phone]);
 
   // Load authenticated Supabase session & profile (Email-verified or Google OAuth)
   const syncSession = useCallback(async () => {
@@ -204,7 +220,7 @@ export default function App() {
         const [profRes, setRes] = await Promise.all([
           supabase
             .from('profiles')
-            .select('*')
+            .select('id, full_name, email, phone:phone_number, created_at, updated_at')
             .eq('id', session.user.id)
             .maybeSingle(),
           supabase
@@ -221,20 +237,31 @@ export default function App() {
             (session.user.user_metadata?.name as string) ||
             session.user.email ||
             'Verified User';
-          const initialProfile = {
+          const initialProfile: UserProfile = {
             id: session.user.id,
             full_name: displayName,
             email: session.user.email || '',
             phone:
-              (session.user.user_metadata?.phone as string) ||
-              session.user.phone ||
-              '',
+              normalizePhoneNumber(
+                (session.user.user_metadata?.phone as string) ||
+                  session.user.phone ||
+                  '',
+              ),
             updated_at: new Date().toISOString(),
           };
           const {data: insertedProf} = await supabase
             .from('profiles')
-            .upsert(initialProfile, {onConflict: 'id', ignoreDuplicates: true})
-            .select()
+            .upsert(
+              {
+                id: initialProfile.id,
+                full_name: initialProfile.full_name,
+                email: initialProfile.email,
+                phone_number: initialProfile.phone,
+                updated_at: initialProfile.updated_at,
+              },
+              {onConflict: 'id', ignoreDuplicates: true},
+            )
+            .select('id, full_name, email, phone:phone_number, created_at, updated_at')
             .maybeSingle();
           resolvedProfile = (insertedProf as UserProfile | null) ?? initialProfile;
         }
@@ -326,6 +353,15 @@ export default function App() {
       (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
+        const updatedAt = new Date(pos.timestamp).toISOString();
+        if (userId) {
+          saveLastKnownLocation(userId, {
+            lat,
+            lng,
+            accuracyMeters: pos.coords.accuracy,
+            updatedAt,
+          });
+        }
         setGps({
           status: 'ready',
           lat,
@@ -333,7 +369,7 @@ export default function App() {
           accuracyMeters: pos.coords.accuracy,
           insideIndia: isInsideIndia(lat, lng),
           errorMessage: null,
-          updatedAt: new Date().toISOString(),
+          updatedAt,
         });
       },
       (err) => {
@@ -352,7 +388,7 @@ export default function App() {
       },
       {enableHighAccuracy: true, timeout: 15000, maximumAge: 10000},
     );
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     requestGps();
@@ -361,6 +397,15 @@ export default function App() {
       (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
+        const updatedAt = new Date(pos.timestamp).toISOString();
+        if (userId) {
+          saveLastKnownLocation(userId, {
+            lat,
+            lng,
+            accuracyMeters: pos.coords.accuracy,
+            updatedAt,
+          });
+        }
         setGps({
           status: 'ready',
           lat,
@@ -368,7 +413,7 @@ export default function App() {
           accuracyMeters: pos.coords.accuracy,
           insideIndia: isInsideIndia(lat, lng),
           errorMessage: null,
-          updatedAt: new Date().toISOString(),
+          updatedAt,
         });
       },
       () => {
@@ -452,6 +497,49 @@ export default function App() {
     }
   };
 
+  const handleSaveProfilePhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !userId || !profile) return;
+
+    const normalizedPhone = normalizePhoneNumber(profilePhone);
+    if (!normalizedPhone) {
+      setProfilePhoneNotice(null);
+      setProfilePhoneError(
+        'Enter a valid phone number. Use a 10-digit Indian number or include the country code.',
+      );
+      return;
+    }
+
+    setProfilePhoneSaving(true);
+    setProfilePhoneError(null);
+    setProfilePhoneNotice(null);
+    try {
+      const verifiedUserId = await requireAuthenticatedUserId(userId);
+      const {data, error} = await supabase
+        .from('profiles')
+        .update({
+          phone_number: normalizedPhone,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', verifiedUserId)
+        .select('id, full_name, email, phone:phone_number, created_at, updated_at')
+        .single();
+
+      if (error) throw new Error(formatSupabaseDbError(error.message));
+      setProfile(data as UserProfile);
+      setProfilePhone(normalizedPhone);
+      setProfilePhoneNotice('Phone number saved to your profile.');
+    } catch (error) {
+      setProfilePhoneError(
+        error instanceof Error
+          ? `Could not save your phone number: ${formatSupabaseDbError(error.message)}`
+          : 'Could not save your phone number.',
+      );
+    } finally {
+      setProfilePhoneSaving(false);
+    }
+  };
+
   const handleLogout = async () => {
     manualLogoutRef.current = true;
     wasSignedInRef.current = false;
@@ -501,6 +589,7 @@ export default function App() {
         onLoad={handleMapsLoaded}
       >
         <LiveMapView
+          userId={userId}
           gps={gps}
           onRefreshGps={requestGps}
           initialCategory={cat}
@@ -649,6 +738,7 @@ export default function App() {
                     {id: 'sos', label: t('SOS Emergency'), icon: ShieldAlert},
                     {id: 'map', label: t('Live Map & Places'), icon: MapPin},
                     {id: 'weather', label: t('Weather Forecast'), icon: CloudSun},
+                    {id: 'cyclone-history', label: t('Cyclone History of India'), icon: Wind},
                     {id: 'report', label: t('Disaster Reports'), icon: FileWarning},
                     {id: 'family', label: t('Family Safety'), icon: Users},
                     {id: 'guidelines', label: t('Safety Guidelines'), icon: BookOpen},
@@ -718,6 +808,7 @@ export default function App() {
                       dashboard: 'Dashboard',
                       map: 'Map',
                       weather: 'Weather',
+                      'cyclone-history': 'Cyclone History of India',
                       sos: 'SOS Emergency',
                       report: 'Disaster Reports',
                       family: 'Family Safety',
@@ -1000,6 +1091,7 @@ export default function App() {
                   onRefreshGps={requestGps}
                 />
               )}
+              {activeTab === 'cyclone-history' && <CycloneHistoryView />}
               {activeTab === 'sos' && (
                 <SosView userId={userId} gps={gps} onRefreshGps={requestGps} />
               )}
@@ -1010,7 +1102,12 @@ export default function App() {
                   onRefreshGps={requestGps}
                 />
               )}
-              {activeTab === 'family' && <FamilySafetyView userId={userId} />}
+              {activeTab === 'family' && (
+                <FamilySafetyView
+                  userId={userId}
+                  currentPhone={profile?.phone ?? null}
+                />
+              )}
               {activeTab === 'guidelines' && (
                 <GuidelinesServicesView mode="guidelines" />
               )}
@@ -1020,14 +1117,71 @@ export default function App() {
                 <div className="max-w-xl bg-white border border-slate-200 rounded-xl p-6 space-y-5">
                   <div>
                     <h1 className="font-display text-xl font-bold text-slate-900">
-                      {t('User Settings')}
+                      {t('Profile and User Settings')}
                     </h1>
                     <p className="text-xs text-slate-600 mt-1">
-                      {t('Preferences saved to')} <span className="font-mono">user_settings</span>{' '}
-                      {t('in Supabase PostgreSQL.')}
+                      {t('Update your profile phone number and application preferences.')}
                     </p>
                   </div>
 
+                  <section className="space-y-3 border-b border-slate-200 pb-5">
+                    <div>
+                      <h2 className="text-sm font-semibold text-slate-900">
+                        {t('Profile Phone Number')}
+                      </h2>
+                      <p className="text-xs text-slate-600 mt-1">
+                        {t(
+                          'Family members use this number to find your CycloneSafe account. Only accepted links share safety status.',
+                        )}
+                      </p>
+                    </div>
+                    {profilePhoneError && (
+                      <p role="alert" className="text-xs text-red-700">
+                        {t(profilePhoneError)}
+                      </p>
+                    )}
+                    {profilePhoneNotice && (
+                      <p role="status" className="text-xs text-emerald-700">
+                        {t(profilePhoneNotice)}
+                      </p>
+                    )}
+                    <form
+                      onSubmit={handleSaveProfilePhone}
+                      className="flex flex-col sm:flex-row gap-2"
+                    >
+                      <label className="sr-only" htmlFor="profile-phone-number">
+                        {t('Phone Number')}
+                      </label>
+                      <input
+                        id="profile-phone-number"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        required
+                        value={profilePhone}
+                        onChange={(event) => {
+                          setProfilePhone(event.target.value);
+                          setProfilePhoneError(null);
+                          setProfilePhoneNotice(null);
+                        }}
+                        placeholder={t('+91 98765 43210')}
+                        className="h-10 flex-1 px-3 text-sm border border-slate-300 rounded-lg"
+                      />
+                      <button
+                        type="submit"
+                        disabled={profilePhoneSaving}
+                        className="px-4 py-2.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-50"
+                      >
+                        {profilePhoneSaving
+                          ? t('Saving...')
+                          : t('Save Phone Number')}
+                      </button>
+                    </form>
+                  </section>
+
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    {t('Application Preferences')}
+                  </h2>
                   {settingsNotice && (
                     <div className="p-3 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-800">
                       {typeof settingsNotice === 'string'
@@ -1106,6 +1260,7 @@ export default function App() {
                 {id: 'map', label: t('Map'), icon: MapPin},
                 {id: 'sos', label: 'SOS', icon: ShieldAlert},
                 {id: 'weather', label: t('Weather'), icon: CloudSun},
+                {id: 'cyclone-history', label: t('Cyclone History of India'), icon: Wind},
                 {id: 'family', label: t('Family Safety'), icon: Users},
                 {id: 'report', label: t('Disaster Reports'), icon: FileWarning},
                 {id: 'guidelines', label: t('Safety Guidelines'), icon: BookOpen},

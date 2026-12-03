@@ -10,7 +10,7 @@ Project objectives:
 
 - Provide a clear, accessible dashboard for emergency preparedness.
 - Support location-aware discovery of emergency places and weather conditions.
-- Let signed-in users manage family safety information, submit disaster reports, and record SOS alerts.
+- Let signed-in users manage family safety information, share community disaster reports, and record SOS alerts.
 - Present emergency helplines and disaster safety guidance relevant to India.
 - Make the web experience usable across mobile, tablet, and desktop screens.
 
@@ -19,11 +19,12 @@ Weather information is for situational awareness and does not replace official a
 ## 3. Main Features
 
 - **Account access:** Supabase email verification and passwordless email OTP sign-in, with Google sign-in available when configured.
+- **Phone-based family linking:** Registration requires a valid phone number; signed-in users can add or update it in Settings. Local Indian and international formats are normalized before storage and matching.
 - **Live location:** GPS location status and location-aware tools, subject to browser or device permission.
 - **Emergency map:** Google Maps JavaScript API with browser GPS controls. Nearby hospitals, clinics, emergency/cyclone shelters, police/fire stations, and disaster relief centres are searched through Google Places API (New); no sample or generated locations are added.
 - **Directions:** Driving routes are requested from OSRM and drawn on the map.
 - **Weather:** Current conditions and hourly and seven-day forecasts from Open-Meteo for the available GPS location.
-- **SOS alerts:** Submit and review account-associated emergency alerts, including emergency details and location.
+- **SOS alerts:** Confirm alerts with a cancelable five-second countdown, retry GPS at lower accuracy, fall back to a timestamped last-known location or continue without location, and record alerts in Supabase before attempting Firebase push notifications to registered devices of accepted family-linked accounts. Users can prepare manual SMS/WhatsApp shares for selected private emergency contacts; they must review and send each message. A separate Call 112 link opens the device dialer.
 - **Disaster reporting:** Submit geotagged incident reports with descriptions and optional photo uploads.
 - **Family safety:** Maintain family member information and emergency contacts.
 - **Safety information:** View disaster preparedness guidance and Indian emergency service contact information.
@@ -41,6 +42,7 @@ Weather information is for situational awareness and does not replace official a
 - Tailwind CSS for styling
 - Express and Node.js for the local web server and health endpoint
 - Supabase Auth, PostgreSQL, Row Level Security (RLS), and Storage
+- Firebase Web Messaging and server-only Firebase Admin SDK for family SOS push notifications
 - Google Maps JavaScript API via `@vis.gl/react-google-maps`
 - Google Places API (New) for nearby emergency-place searches
 - OSRM routing service for driving directions
@@ -66,7 +68,8 @@ Cyclone/
 │   ├── app/build.gradle         # Android module configuration
 │   └── local.properties.example # Android SDK and integration config template
 ├── api/
-│   └── health.ts                # Health endpoint source
+│   ├── health.ts                # Health endpoint source
+│   └── sos.ts                   # Vercel SOS dispatch endpoint
 ├── public/assets/               # Static web assets
 ├── src/
 │   ├── components/              # Web screens and reusable UI components
@@ -76,10 +79,14 @@ Cyclone/
 │   ├── index.css                # Global styles
 │   └── main.tsx                 # Web application entry point
 ├── supabase/
+│   ├── migrations/              # Incremental Supabase database migrations
 │   └── schema.sql               # Database, RLS, and Storage setup
 ├── .env.example                 # Web environment configuration template
 ├── package.json                 # Web scripts and dependencies
 ├── server.ts                    # Express server with Vite development middleware
+├── server/
+│   ├── sos.ts                   # Shared authenticated SOS handler
+│   └── sosUtils.ts              # Phone normalization
 └── vite.config.ts               # Vite and web build configuration
 ```
 
@@ -142,7 +149,33 @@ The web application reads the following variables. Replace the generic placehold
 | `VITE_SUPABASE_URL` | URL of the Supabase project used by the web client. |
 | `VITE_SUPABASE_ANON_KEY` | Supabase publishable/anonymous client key. Never use a service-role or secret key in the browser. |
 | `VITE_GOOGLE_MAPS_API_KEY` | Browser-restricted Google Maps JavaScript API key used to load the web map. |
+| `VITE_FIREBASE_API_KEY` | Public Firebase web-app configuration. Restrict its use to the Firebase project and approved web domains. |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Firebase web-app auth domain. |
+| `VITE_FIREBASE_PROJECT_ID` | Firebase project ID used by the web client. |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase Cloud Messaging sender ID. |
+| `VITE_FIREBASE_APP_ID` | Firebase web-app ID. |
+| `VITE_FIREBASE_VAPID_KEY` | Public Web Push certificate key generated in Firebase Console. |
 | `APP_URL` | Deployment URL reference included in the example template; the web client does not read this variable. Development auth callbacks use the current browser origin. |
+| `SUPABASE_URL` | Server-side Supabase project URL. |
+| `SUPABASE_ANON_KEY` | Server-side Supabase publishable/anonymous key used to verify user access tokens. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase service-role key used by the protected SOS handler. Never expose it to the browser or commit it. |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Server-only Firebase Admin service-account JSON. Never prefix it with `VITE_`, expose it to the browser, or commit a real value. |
+
+Set web Firebase configuration in the local `.env` and Vercel build environment. Set `FIREBASE_SERVICE_ACCOUNT_JSON` and the Supabase server variables only in the local server environment and Vercel server environment. The Firebase web-app config and VAPID key are public client configuration; the Admin service account and Supabase service-role key are secrets. The web client sends the current Supabase access token; the server verifies it before registering devices or creating alerts.
+
+The browser calls `/api/sos` on the same origin as the app. Locally, `npm run dev` serves this API through Express; on Vercel, `api/sos.ts` exposes the same handler. Same-origin requests do not require CORS configuration. SOS recording never calls Twilio, opens the dialer, or automatically sends SMS/WhatsApp messages. The separate `tel:112` action only opens the device dialer. Firebase push runs only after a successful database write; missing Firebase configuration or a failed push does not undo the recorded alert. The database enforces a one-minute per-user alert cooldown to guard against accidental repeat submissions.
+
+### Firebase Cloud Messaging setup
+
+1. Create a Firebase project and register a Web App. Enable Firebase Cloud Messaging and generate a Web Push certificate key pair in **Project settings → Cloud Messaging**.
+2. Set the six `VITE_FIREBASE_*` variables above from the Firebase Web App configuration and copy the VAPID public key into `VITE_FIREBASE_VAPID_KEY`. These values are public Firebase client configuration, not Admin credentials.
+3. Create a Firebase service account with permission to send FCM messages. Store the downloaded JSON as the server-only `FIREBASE_SERVICE_ACCOUNT_JSON` variable in `.env` and Vercel. Do not commit the JSON file or put it in a `VITE_` variable. The server accepts standard service-account JSON and converts escaped newlines in `private_key`.
+4. Apply `supabase/migrations/20261203150000_firebase_push_notifications.sql`, then `supabase/migrations/20261203160000_service_role_profile_select.sql` to the Supabase project. The profile migration grants `SELECT` on `profiles` only to `service_role` for trusted backend display-name lookups; it does not change RLS policies. The Firebase migration adds owner-scoped push-device registration and service-role-only SOS push delivery records. Neither migration is applied automatically.
+5. Test using separate authenticated accounts that have accepted family links. Grant notification permission and enable push on each recipient browser. Web Push requires HTTPS in production; localhost is suitable for local testing. If permission is denied, the recipient must change it in browser settings.
+
+SOS push attempts are recorded once per alert/device pair. A Firebase accepted response means the provider accepted the request; it does not prove that the browser displayed it or that a user saw it. The browser never receives FCM tokens from SOS responses. Background notification handling is provided by `public/firebase-messaging-sw.js`; foreground messages are shown in the app.
+
+The **Share SOS with Emergency Contacts** controls use the private emergency contacts saved by the signed-in user, independently of accepted family account links. SMS and WhatsApp links open user-controlled composers; the user must review and send. Multi-recipient SMS depends on device support. WhatsApp opens the contact picker for multiple selected recipients. Opening a composer is not delivery confirmation. Emergency helpline 112 is excluded from manual SMS sharing.
 
 For deployments that need an explicit production authentication callback URL, the application also recognizes `VITE_PUBLIC_SITE_URL`. Set it through the deployment environment when needed and add the corresponding URL to the Supabase Auth redirect allowlist.
 
@@ -162,6 +195,12 @@ To run the TypeScript check:
 
 ```sh
 npm run lint
+```
+
+To run all mocked unit tests:
+
+```sh
+npm test
 ```
 
 ### Optional: Android client setup
@@ -193,12 +232,17 @@ The Android client can be built from Android Studio using the project's Gradle c
 
 1. Create or select a Supabase project.
 2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the local `.env` file. Use the project's publishable/anonymous key only; never use a service-role key in a client app.
-3. In the Supabase SQL Editor, run [`supabase/schema.sql`](./supabase/schema.sql). The script creates or updates the application's tables, applies authenticated-user RLS policies, configures the private `disaster-reports` Storage bucket and its policies, and reloads the PostgREST schema.
-4. In Supabase Authentication, configure email verification/OTP delivery. Configure custom SMTP if required by your project so verification messages can be delivered reliably.
-5. If Google sign-in is desired, enable and configure the Google provider in Supabase Authentication. Register the local and deployed callback URLs in the Supabase redirect allowlist and the Google OAuth configuration.
-6. Enable the Google Maps JavaScript API and Places API (New), configure billing and allowed website origins, and supply a browser-restricted key as `VITE_GOOGLE_MAPS_API_KEY`. The separate native Android client continues to use its Android Maps/Places configuration.
+3. For a new project, run [`supabase/schema.sql`](./supabase/schema.sql), then apply [`supabase/migrations/20261202230000_family_direct_consent_realtime.sql`](./supabase/migrations/20261202230000_family_direct_consent_realtime.sql), [`supabase/migrations/20261203000000_family_phone_normalization.sql`](./supabase/migrations/20261203000000_family_phone_normalization.sql), [`supabase/migrations/20261203150000_firebase_push_notifications.sql`](./supabase/migrations/20261203150000_firebase_push_notifications.sql), [`supabase/migrations/20261203160000_service_role_profile_select.sql`](./supabase/migrations/20261203160000_service_role_profile_select.sql), and [`supabase/migrations/20261203170000_community_disaster_reports.sql`](./supabase/migrations/20261203170000_community_disaster_reports.sql) in the Supabase SQL Editor. For existing projects, apply only migrations not already installed, respecting the family migration order. The community report migration shares report reads and linked photos with authenticated users, exposes only reporter display names through a restricted RPC, and adds disaster reports to Realtime; it preserves owner-scoped report writes.
+4. Family status sharing is limited to authenticated users who accept an in-app link request. Each accepted account pair shares status directly; accepting a request never merges or moves existing family-group members. Pending requests do not grant access. Status changes use Supabase database writes and Realtime only; this feature sends no SMS, email, OTP, or phone text notifications. Existing manually saved family contacts remain private to their owner and are not account links.
+5. In Supabase Authentication, configure the sign-in methods already used by the application. This family status feature does not introduce another OTP or notification flow.
+6. If Google sign-in is desired, enable and configure the Google provider in Supabase Authentication. Register the local and deployed callback URLs in the Supabase redirect allowlist and the Google OAuth configuration.
+7. Enable the Google Maps JavaScript API and Places API (New), configure billing and allowed website origins, and supply a browser-restricted key as `VITE_GOOGLE_MAPS_API_KEY`. The separate native Android client continues to use its Android Maps/Places configuration.
 
-The schema includes `profiles`, `family_members`, `emergency_contacts`, `sos_alerts`, `disaster_reports`, and `user_settings`. The data policies scope access to the authenticated user. Disaster report photos are stored in the private `disaster-reports` bucket under user-scoped paths.
+The updated schema also creates service-role-only SOS delivery and rate-limit tables, plus a database trigger that atomically enforces one alert per user per minute across insert paths. The SOS endpoint is served locally by Express at `/api/sos` and on Vercel as the `api/sos.ts` function.
+
+The SOS endpoint records the alert before attempting push notifications. It targets enabled devices belonging only to accepted linked family accounts, excluding the sender, and stores per-device delivery results with duplicate protection. It does not call Twilio, send SMS automatically, or place calls to saved contacts. Manual SMS/WhatsApp sharing is separate and user-controlled. The separate Call 112 button uses `tel:112` to open the device dialer; opening the dialer does not mean a call was completed. When both GPS attempts fail, the saved last-known location is marked with its timestamp, or the alert is recorded with location unavailable.
+
+The schema includes `profiles`, `family_members`, `emergency_contacts`, `sos_alerts`, legacy `sos_notification_deliveries`, service-role-only `sos_push_notification_deliveries`, owner-scoped `push_devices`, `sos_alert_rate_limits`, `disaster_reports`, and `user_settings`. Disaster report photos remain in the private `disaster-reports` bucket under user-scoped paths; authenticated users can read photos linked to community reports, while uploads and modifications remain owner-scoped.
 
 ## 12. Supported Languages
 

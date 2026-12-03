@@ -11,6 +11,68 @@ export interface GpsLocationState {
   updatedAt: string | null;
 }
 
+export interface LastKnownLocation {
+  lat: number;
+  lng: number;
+  accuracyMeters: number | null;
+  updatedAt: string;
+}
+
+function lastKnownLocationKey(userId: string): string {
+  return `cyclonesafe:last-known-location:${userId}`;
+}
+
+export function saveLastKnownLocation(
+  userId: string,
+  location: LastKnownLocation,
+): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    window.localStorage.setItem(
+      lastKnownLocationKey(userId),
+      JSON.stringify(location),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function getLastKnownLocation(userId: string): LastKnownLocation | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = window.localStorage.getItem(lastKnownLocationKey(userId));
+    if (!stored) return null;
+    const value = JSON.parse(stored) as Partial<LastKnownLocation>;
+    if (
+      typeof value.lat !== 'number' ||
+      typeof value.lng !== 'number' ||
+      !Number.isFinite(value.lat) ||
+      !Number.isFinite(value.lng) ||
+      value.lat < -90 ||
+      value.lat > 90 ||
+      value.lng < -180 ||
+      value.lng > 180 ||
+      typeof value.updatedAt !== 'string' ||
+      !Number.isFinite(Date.parse(value.updatedAt))
+    ) {
+      return null;
+    }
+    return {
+      lat: value.lat,
+      lng: value.lng,
+      accuracyMeters:
+        typeof value.accuracyMeters === 'number' &&
+        Number.isFinite(value.accuracyMeters)
+          ? value.accuracyMeters
+          : null,
+      updatedAt: value.updatedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function isInsideIndia(lat: number, lng: number): boolean {
   return lat >= 6.5 && lat <= 37.6 && lng >= 68.0 && lng <= 97.5;
 }

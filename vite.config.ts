@@ -13,7 +13,7 @@ export default defineConfig(({mode}) => {
   const supabaseUrl =
     env.VITE_SUPABASE_URL ||
     process.env.VITE_SUPABASE_URL ||
-    'https://qpjmzqpomsitvdaxjgou.supabase.co';
+    'https://evzqkallvirjcigyrmap.supabase.co';
   const supabaseAnonKey =
     env.VITE_SUPABASE_ANON_KEY ||
     process.env.VITE_SUPABASE_ANON_KEY ||

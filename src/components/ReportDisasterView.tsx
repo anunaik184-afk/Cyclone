@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  ExternalLink,
+  MapPin,
   RefreshCw,
 } from 'lucide-react';
 import {type GpsLocationState} from '../lib/location';
@@ -17,8 +19,11 @@ import {
   formatSupabaseDbError,
   requireAuthenticatedUserId,
   supabase,
-  type DisasterReport,
 } from '../lib/supabase';
+import {
+  fetchCommunityDisasterReports,
+  type CommunityDisasterReport,
+} from '../lib/communityDisasterReports';
 
 interface ReportDisasterViewProps {
   userId: string;
@@ -52,32 +57,27 @@ export function ReportDisasterView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const [reports, setReports] = useState<DisasterReport[]>([]);
+  const [reports, setReports] = useState<CommunityDisasterReport[]>([]);
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [loadingReports, setLoadingReports] = useState(true);
+  const [reportLoadError, setReportLoadError] = useState<string | null>(null);
+  const [reporterNamesError, setReporterNamesError] = useState<string | null>(null);
+  const [realtimeError, setRealtimeError] = useState<string | null>(null);
 
   const loadReports = useCallback(async () => {
     const client = supabase;
     if (!client) return;
     setLoadingReports(true);
-    setErrorMsg(null);
+    setReportLoadError(null);
     try {
-      const verifiedUserId = await requireAuthenticatedUserId(userId);
-      const {data, error} = await client
-        .from('disaster_reports')
-        .select(
-          'id, user_id, disaster_category, locality, description, latitude, longitude, incident_photo_url, incident_photo_path, status, created_at, updated_at',
-        )
-        .eq('user_id', verifiedUserId)
-        .order('created_at', {ascending: false});
-
-      if (error) {
-        throw new Error(formatSupabaseDbError(error.message));
-      }
-
-      const rows = (data as DisasterReport[]) ?? [];
+      await requireAuthenticatedUserId(userId);
+      const {reports: rows, reporterNamesError: nameError} =
+        await fetchCommunityDisasterReports(client);
       setReports(rows);
+      setReporterNamesError(
+        nameError ? formatSupabaseDbError(nameError) : null,
+      );
 
       const {signedUrlMap} = await resolveReportSignedUrls(client, rows, 3600);
       setSignedUrls(signedUrlMap);
@@ -85,15 +85,48 @@ export function ReportDisasterView({
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Failed to load disaster reports.';
-      setErrorMsg(formatSupabaseDbError(msg));
+      setReportLoadError(formatSupabaseDbError(msg));
     } finally {
       setLoadingReports(false);
     }
   }, [userId]);
 
   useEffect(() => {
-    loadReports();
+    void loadReports();
   }, [loadReports]);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !userId) return;
+    let disposed = false;
+    const channel = client
+      .channel(`community-disaster-reports-feed-${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'disaster_reports',
+        },
+        () => {
+          if (!disposed) void loadReports();
+        },
+      )
+      .subscribe((status) => {
+        if (disposed) return;
+        if (status === 'SUBSCRIBED') {
+          setRealtimeError(null);
+          void loadReports();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setRealtimeError(t('Could not connect to live report updates.'));
+        }
+      });
+
+    return () => {
+      disposed = true;
+      void client.removeChannel(channel);
+    };
+  }, [loadReports, t, userId]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
@@ -330,23 +363,45 @@ export function ReportDisasterView({
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-display text-base font-semibold text-slate-900">
-              {t('Your Submitted Reports')}
+              {t('Community Disaster Reports')}
             </h2>
             <button
               type="button"
-              onClick={loadReports}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+              onClick={() => void loadReports()}
+              disabled={loadingReports}
+              aria-label={t('Refresh reports')}
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 disabled:opacity-50 cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>{t('Refresh')}</span>
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loadingReports ? 'animate-spin' : ''}`}
+              />
+              <span>{loadingReports ? t('Loading...') : t('Refresh')}</span>
             </button>
           </div>
+
+          {reportLoadError && (
+            <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-xs text-red-800">
+              {t('Failed to load disaster reports.')}: {reportLoadError}
+            </p>
+          )}
+          {reporterNamesError && (
+            <p role="status" className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+              {t('Could not load reporter names: {{error}}', {
+                error: reporterNamesError,
+              })}
+            </p>
+          )}
+          {realtimeError && (
+            <p role="status" className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+              {t('Could not connect to live report updates.')}
+            </p>
+          )}
 
           {loadingReports ? (
             <p className="text-xs text-slate-500 py-6">{t('Loading disaster reports...')}</p>
           ) : reports.length === 0 ? (
             <p className="text-xs text-slate-500 py-6">
-              {t('You have not submitted any disaster reports yet.')}
+              {t('No community disaster reports yet.')}
             </p>
           ) : (
             <div className="space-y-4">
@@ -365,13 +420,36 @@ export function ReportDisasterView({
                         {t(r.status)} · {new Date(r.created_at).toLocaleString()}
                       </span>
                     </div>
+                    <p className="text-xs text-slate-600">
+                      {t('Reported by {{name}}', {
+                        name: r.reporter_name || t('Community member'),
+                      })}
+                    </p>
                     <p className="text-xs text-slate-700 leading-relaxed">
                       {r.description}
                     </p>
-                    <p className="text-xs font-mono text-slate-500 tabular-nums">
-                      {r.locality ? `${r.locality} · ` : ''}
-                      {r.latitude.toFixed(5)}, {r.longitude.toFixed(5)}
-                    </p>
+                    {r.locality && (
+                      <p className="text-xs text-slate-600">
+                        <MapPin className="mr-1 inline h-3.5 w-3.5" />
+                        {r.locality}
+                      </p>
+                    )}
+                    {Number.isFinite(r.latitude) && Number.isFinite(r.longitude) && (
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span className="font-mono tabular-nums">
+                          {r.latitude.toFixed(5)}, {r.longitude.toFixed(5)}
+                        </span>
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${r.latitude},${r.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-blue-700 hover:text-blue-900"
+                        >
+                          {t('Open location in Google Maps')}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    )}
                     {resolvedPhotoUrl && !brokenImages[r.id] && (
                       <img
                         src={resolvedPhotoUrl}

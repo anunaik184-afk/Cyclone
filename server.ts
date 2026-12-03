@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import path from 'path';
 import {fileURLToPath} from 'url';
+import {handleSosRequest} from './server/sos.ts';
 
 dotenv.config();
 
@@ -16,6 +17,7 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     res.json({status: 'ok', service: 'CycloneSafe'});
   });
+  app.all('/api/sos', handleSosRequest);
 
   if (process.env.NODE_ENV !== 'production') {
     const {createServer: createViteServer} = await import('vite');
