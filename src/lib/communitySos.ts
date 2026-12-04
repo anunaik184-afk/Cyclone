@@ -22,6 +22,8 @@ export interface CommunitySosAlert {
   helperCount: number;
   createdAt: string;
   updatedAt: string;
+  latitude: number | null;
+  longitude: number | null;
   distanceKm: number | null;
   isReporter: boolean;
   userResponseStatus: 'offered' | 'withdrawn' | null;

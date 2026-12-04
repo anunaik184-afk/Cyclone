@@ -1,5 +1,11 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  APIProvider,
+  AdvancedMarker,
+  Map as GoogleMap,
+  Pin,
+} from '@vis.gl/react-google-maps';
+import {
   Bell,
   BellOff,
   CheckCircle2,
@@ -28,6 +34,11 @@ interface CommunitySosSettings {
   locationUpdatedAt: string | null;
   locationFresh: boolean;
   radiusKm: number;
+  devices: Array<{
+    deviceName: string;
+    communityEnabled: boolean;
+    lastSeenAt: string;
+  }>;
 }
 
 interface AlertsResponse {
@@ -40,7 +51,9 @@ const INITIAL_SETTINGS: CommunitySosSettings = {
   locationUpdatedAt: null,
   locationFresh: false,
   radiusKm: 5,
+  devices: [],
 };
+const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
 
 export function CommunitySosView({userId}: CommunitySosViewProps) {
   const {t} = useTranslation();
@@ -238,7 +251,7 @@ export function CommunitySosView({userId}: CommunitySosViewProps) {
           method: 'POST',
           body: JSON.stringify({action: 'disable-notifications'}),
         });
-        setSettings({...INITIAL_SETTINGS, radiusKm: settings.radiusKm});
+        await loadSettings();
         setNotice(t('Nearby community SOS notifications are disabled.'));
       } else {
         const location = await getCurrentBrowserLocation();
@@ -399,7 +412,7 @@ export function CommunitySosView({userId}: CommunitySosViewProps) {
               ) : (
                 <HandHeart className="h-4 w-4" />
               )}
-              {t('Offer Help')}
+              {t('Offer Help / Mark as responding')}
             </button>
           ) : null}
         {alert.isReporter &&
@@ -468,7 +481,7 @@ export function CommunitySosView({userId}: CommunitySosViewProps) {
                 {t('Receive Nearby Community SOS Notifications')}
               </h2>
               <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600">
-                {t('When enabled, CycloneSafe stores your location privately for nearby matching. Only fresh locations are used; your exact coordinates are never sent in a push notification.')}
+                {t('When enabled, CycloneSafe stores your location privately for nearby matching. Only fresh locations within the configured radius receive alerts; coordinates are included only in targeted push data and protected details.')}
               </p>
               {settings.enabled && (
                 <p className="mt-1 text-xs text-slate-600">
@@ -480,6 +493,26 @@ export function CommunitySosView({userId}: CommunitySosViewProps) {
                       })
                     : t('Your saved notification location is stale. Refresh it to receive nearby alerts.')}
                 </p>
+              )}
+              {settings.devices.length > 0 && (
+                <>
+                  <p className="mt-2 text-xs font-semibold text-slate-700">
+                    {t('Registered devices')}
+                  </p>
+                  <ul className="mt-1 space-y-1 text-xs text-slate-600">
+                    {settings.devices.map((device, index) => (
+                      <li key={`${device.deviceName}-${device.lastSeenAt}-${index}`}>
+                        {device.deviceName}: {device.communityEnabled
+                          ? t('Community notifications enabled')
+                          : t('Community notifications disabled')}
+                        {' · '}
+                        {t('Last active {{time}}', {
+                          time: formatDate(device.lastSeenAt),
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
             </div>
           </div>
@@ -667,9 +700,53 @@ export function CommunitySosView({userId}: CommunitySosViewProps) {
                   t('The reporter has not shared emergency details.')}
               </p>
               <p className="text-xs text-slate-500">
-                {t('Exact coordinates and private contact information are not shared in Community SOS.')}
+                {t('Exact location is shown only to the reporter and opted-in nearby users. Private contact information is not shared.')}
               </p>
             </div>
+            {selectedAlert.latitude !== null &&
+              selectedAlert.longitude !== null && (
+                <section className="mt-4">
+                  <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                    {t('Emergency location')}
+                  </h3>
+                  {GOOGLE_MAPS_API_KEY ? (
+                    <APIProvider apiKey={GOOGLE_MAPS_API_KEY}>
+                      <GoogleMap
+                        className="h-64 w-full overflow-hidden rounded-lg"
+                        mapId="DEMO_MAP_ID"
+                        defaultCenter={{
+                          lat: selectedAlert.latitude,
+                          lng: selectedAlert.longitude,
+                        }}
+                        defaultZoom={15}
+                        gestureHandling="cooperative"
+                        mapTypeControl={false}
+                      >
+                        <AdvancedMarker
+                          position={{
+                            lat: selectedAlert.latitude,
+                            lng: selectedAlert.longitude,
+                          }}
+                        >
+                          <Pin background="#dc2626" borderColor="#991b1b" />
+                        </AdvancedMarker>
+                      </GoogleMap>
+                    </APIProvider>
+                  ) : (
+                    <p className="text-xs text-amber-800">
+                      {t('Map unavailable. Configure VITE_GOOGLE_MAPS_API_KEY to view the map.')}
+                    </p>
+                  )}
+                  <a
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${selectedAlert.latitude},${selectedAlert.longitude}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-3 inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    {t('View directions')}
+                  </a>
+                </section>
+              )}
             {selectedAlert.isReporter && (
               <section className="mt-5">
                 <h3 className="text-sm font-semibold text-slate-900">

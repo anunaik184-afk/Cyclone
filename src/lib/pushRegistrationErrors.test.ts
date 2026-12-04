@@ -2,18 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {formatPushRegistrationError} from './pushRegistrationErrors.ts';
 
-test('push-service subscription errors explain the Firebase configuration checks', () => {
+test('push-service subscription errors identify the failing stage and checks', () => {
   assert.match(
     formatPushRegistrationError(
       new Error('Registration failed - push service error'),
     ),
-    /VAPID public key matches this Firebase project/,
+    /push subscription failed: Registration failed - push service error/,
   );
 });
 
 test('other browser registration errors retain their original detail', () => {
   assert.equal(
-    formatPushRegistrationError(new Error('permission denied')),
-    'Firebase browser registration failed: permission denied',
+    formatPushRegistrationError(new Error('permission denied'), 'service-worker'),
+    'Firebase service worker registration failed: permission denied',
+  );
+});
+
+test('service worker errors are not mislabeled as push subscription errors', () => {
+  assert.equal(
+    formatPushRegistrationError(
+      new Error('Registration failed - push service error'),
+      'service-worker',
+    ),
+    'Firebase service worker registration failed: Registration failed - push service error',
   );
 });

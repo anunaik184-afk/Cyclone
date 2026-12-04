@@ -141,6 +141,7 @@ async function loadCommunityAlerts(
   filter: CommunityFilter,
   coordinates?: {latitude: number; longitude: number},
   alertId?: string,
+  includeExactLocation = false,
 ) {
   const cutoff = communityAlertExpiryCutoff(alertRetentionHours());
   let query = client
@@ -208,6 +209,37 @@ async function loadCommunityAlerts(
   const owners = new Map(
     (locationResult.data ?? []).map((row) => [row.id, row.user_id]),
   );
+  let viewerLocation: {latitude: number; longitude: number} | null = null;
+  if (
+    includeExactLocation &&
+    (locationResult.data ?? []).some((row) => row.user_id !== userId)
+  ) {
+    const {data: preference, error: preferenceError} = await client
+      .from('community_sos_preferences')
+      .select('enabled, latitude, longitude, location_updated_at')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (preferenceError) {
+      throw new Error(
+        `Could not verify nearby SOS location access: ${preferenceError.message}`,
+      );
+    }
+    const locationAge = preference?.location_updated_at
+      ? Date.now() - Date.parse(preference.location_updated_at)
+      : Number.POSITIVE_INFINITY;
+    if (
+      preference?.enabled &&
+      isValidCommunityCoordinates(preference.latitude, preference.longitude) &&
+      Number.isFinite(locationAge) &&
+      locationAge >= -5 * 60 * 1000 &&
+      locationAge <= maxLocationAgeMinutes() * 60 * 1000
+    ) {
+      viewerLocation = {
+        latitude: preference.latitude,
+        longitude: preference.longitude,
+      };
+    }
+  }
   const reporterIds = [
     ...new Set((locationResult.data ?? []).map((row) => row.user_id)),
   ];
@@ -258,9 +290,18 @@ async function loadCommunityAlerts(
   const output = rows.map((row) => {
     const isReporter = owners.get(row.alert_id) === userId;
     const location = locations.get(row.alert_id);
+    const canViewExactLocation =
+      includeExactLocation &&
+      location !== null &&
+      location !== undefined &&
+      (isReporter ||
+        (viewerLocation !== null &&
+          distanceBetweenKm(viewerLocation, location) <= nearbyRadiusKm()));
+    const distanceCoordinates =
+      coordinates || (includeExactLocation ? viewerLocation ?? undefined : undefined);
     const distance =
-      coordinates && location
-        ? distanceBetweenKm(coordinates, location)
+      distanceCoordinates && location
+        ? distanceBetweenKm(distanceCoordinates, location)
         : null;
     const expired =
       ['ACTIVE', 'HELP_OFFERED'].includes(row.status) &&
@@ -281,6 +322,8 @@ async function loadCommunityAlerts(
       helperCount: row.helper_count,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
+      latitude: canViewExactLocation ? location?.latitude ?? null : null,
+      longitude: canViewExactLocation ? location?.longitude ?? null : null,
       distanceKm:
         distance === null || !Number.isFinite(distance)
           ? null
@@ -308,25 +351,44 @@ async function getNotificationSettings(
   client: SupabaseClient,
   userId: string,
 ) {
-  const {data, error} = await client
-    .from('community_sos_preferences')
-    .select('enabled, location_updated_at')
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (error) {
-    throw new Error(`Could not load notification preferences: ${error.message}`);
+  const [preferenceResult, devicesResult] = await Promise.all([
+    client
+      .from('community_sos_preferences')
+      .select('enabled, location_updated_at')
+      .eq('user_id', userId)
+      .maybeSingle(),
+    client
+      .from('push_devices')
+      .select('device_name, community_enabled, last_seen_at')
+      .eq('user_id', userId)
+      .order('last_seen_at', {ascending: false}),
+  ]);
+  if (preferenceResult.error) {
+    throw new Error(
+      `Could not load notification preferences: ${preferenceResult.error.message}`,
+    );
   }
-  const locationAge = data?.location_updated_at
-    ? Date.now() - Date.parse(data.location_updated_at)
+  if (devicesResult.error) {
+    throw new Error(
+      `Could not load registered community devices: ${devicesResult.error.message}`,
+    );
+  }
+  const locationAge = preferenceResult.data?.location_updated_at
+    ? Date.now() - Date.parse(preferenceResult.data.location_updated_at)
     : Number.POSITIVE_INFINITY;
   return {
-    enabled: Boolean(data?.enabled),
-    locationUpdatedAt: data?.location_updated_at ?? null,
+    enabled: Boolean(preferenceResult.data?.enabled),
+    locationUpdatedAt: preferenceResult.data?.location_updated_at ?? null,
     locationFresh:
       Number.isFinite(locationAge) &&
       locationAge >= -5 * 60 * 1000 &&
       locationAge <= maxLocationAgeMinutes() * 60 * 1000,
     radiusKm: nearbyRadiusKm(),
+    devices: (devicesResult.data ?? []).map((device) => ({
+      deviceName: device.device_name || 'Browser',
+      communityEnabled: device.community_enabled,
+      lastSeenAt: device.last_seen_at,
+    })),
   };
 }
 
@@ -646,6 +708,7 @@ export async function handleCommunitySosRequest(
         filter,
         coordinates,
         alertId,
+        view === 'details',
       );
       if (view === 'details' && alerts.length === 0) {
         res.status(404).json({error: 'Community SOS alert was not found.'});

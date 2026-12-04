@@ -132,8 +132,12 @@ export async function sendNearbyCommunitySosPushNotifications(
   const messageBase = {
     data: {
       alertId: alert.id,
-      title: '🚨 Nearby Emergency Alert',
-      body: `A person nearby needs emergency assistance. Emergency type: ${alert.emergency_type}.`,
+      senderId: reporterId,
+      latitude: String(alert.latitude),
+      longitude: String(alert.longitude),
+      timestamp: alert.created_at,
+      title: 'CycloneSafe Emergency Alert',
+      body: 'An emergency SOS has been reported near your location. Someone nearby may need help.',
       emergencyType: alert.emergency_type,
       approximateDistance: '',
       reportedAt: formatPushTime(alert.created_at, now),
@@ -182,14 +186,11 @@ export async function sendNearbyCommunitySosPushNotifications(
     },
     (token) => {
       const distance = distanceByToken.get(token);
-      const distanceText =
-        distance === undefined ? 'Distance unavailable' : `${approximateDistanceKm(distance)} km away`;
       const reportedAt = formatPushTime(alert.created_at, now);
       const message = {
         ...messageBase,
         data: {
           ...messageBase.data,
-          body: `A person nearby needs emergency assistance. Emergency type: ${alert.emergency_type}. Approximate distance: ${distanceText}. Time: ${reportedAt}.`,
           approximateDistance:
             distance === undefined
               ? ''
@@ -232,6 +233,7 @@ export async function sendNearbyCommunitySosPushNotifications(
         const {error: disableError} = await client
           .from('push_devices')
           .update({
+            enabled: false,
             community_enabled: false,
             updated_at: new Date().toISOString(),
           })

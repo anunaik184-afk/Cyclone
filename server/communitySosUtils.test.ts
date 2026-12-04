@@ -61,6 +61,35 @@ test('nearby selection excludes reporter, disabled, stale and out-of-radius user
   assert.ok(recipients.get('nearby')! > 0);
 });
 
+test('a recipient about 2 km away qualifies while one about 8 km away does not', () => {
+  const now = Date.parse('2026-12-04T12:00:00.000Z');
+  const recipients = findNearbyCommunityRecipients(
+    'reporter',
+    {latitude: 12.9716, longitude: 77.5946},
+    [
+      {
+        userId: 'two-km',
+        enabled: true,
+        latitude: 12.9896,
+        longitude: 77.5946,
+        locationUpdatedAt: '2026-12-04T11:59:00.000Z',
+      },
+      {
+        userId: 'eight-km',
+        enabled: true,
+        latitude: 13.0436,
+        longitude: 77.5946,
+        locationUpdatedAt: '2026-12-04T11:59:00.000Z',
+      },
+    ],
+    5,
+    now,
+  );
+
+  assert.deepEqual([...recipients.keys()], ['two-km']);
+  assert.ok(Math.abs((recipients.get('two-km') ?? 0) - 2) < 0.1);
+});
+
 test('coordinate validation and distance rounding are bounded', () => {
   assert.equal(isValidCommunityCoordinates(91, 77), false);
   assert.equal(isValidCommunityCoordinates(12, 77), true);

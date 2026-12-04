@@ -199,7 +199,7 @@ async function getBrowserPushToken(
       `/firebase-messaging-sw.js?${params.toString()}`,
     );
   } catch (error) {
-    throw new Error(formatPushRegistrationError(error));
+    throw new Error(formatPushRegistrationError(error, 'service-worker'));
   }
   let token: string;
   try {
@@ -208,7 +208,7 @@ async function getBrowserPushToken(
       serviceWorkerRegistration: registration,
     });
   } catch (error) {
-    throw new Error(formatPushRegistrationError(error));
+    throw new Error(formatPushRegistrationError(error, 'push-subscription'));
   }
   return token
     ? {support: 'supported', token, message: 'Push notifications are available.'}

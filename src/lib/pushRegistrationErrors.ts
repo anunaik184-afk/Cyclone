@@ -1,12 +1,18 @@
-export function formatPushRegistrationError(error: unknown): string {
+export function formatPushRegistrationError(
+  error: unknown,
+  stage: 'service-worker' | 'push-subscription' = 'push-subscription',
+): string {
   const message =
     error instanceof Error ? error.message : 'Firebase browser registration failed.';
+  if (stage === 'service-worker') {
+    return `Firebase service worker registration failed: ${message}`;
+  }
   if (
     /registration failed\s*[-–—]\s*push service error|token-subscribe-failed/i.test(
       message,
     )
   ) {
-    return 'Firebase could not register this browser with the push service. Verify that the VAPID public key matches this Firebase project, Cloud Messaging is enabled, and the site is served over HTTPS or localhost.';
+    return `Firebase browser push subscription failed: ${message}. Check service worker activation, HTTPS or localhost, browser push-service availability, and that the VAPID public key and Firebase web configuration belong to the same project.`;
   }
-  return `Firebase browser registration failed: ${message}`;
+  return `Firebase browser push subscription failed: ${message}`;
 }

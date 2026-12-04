@@ -34,6 +34,8 @@ async function withMockRequest(
   token: string,
   body: Record<string, unknown>,
   database: MockDatabase,
+  method = 'POST',
+  query: Record<string, string> = {},
 ) {
   const originalFetch = globalThis.fetch;
   const previousEnvironment = {
@@ -123,11 +125,34 @@ async function withMockRequest(
     }
 
     if (url.pathname.endsWith('/sos_alerts') && method === 'GET') {
-      const alertId = url.searchParams.get('id')?.replace('eq.', '');
-      const rows = alertId
-        ? [{id: alertId, user_id: 'reporter-id'}]
+      const idFilter = url.searchParams.get('id') || '';
+      const alertId = idFilter.startsWith('eq.')
+        ? idFilter.slice(3)
+        : idFilter.startsWith('in.')
+          ? idFilter.slice(4).replace(/[()"]/g, '').split(',')
+          : null;
+      const ids = Array.isArray(alertId) ? alertId : alertId ? [alertId] : [];
+      const rows = ids.includes(
+        '00000000-0000-4000-8000-000000000001',
+      )
+        ? [
+            {
+              id: '00000000-0000-4000-8000-000000000001',
+              user_id: 'reporter-id',
+              latitude: 12.9716,
+              longitude: 77.5946,
+              emergency_details: '',
+            },
+          ]
         : [];
       return new Response(JSON.stringify(rows), {
+        status: 200,
+        headers: {'Content-Type': 'application/json'},
+      });
+    }
+
+    if (url.pathname.endsWith('/profiles') && method === 'GET') {
+      return new Response(JSON.stringify([]), {
         status: 200,
         headers: {'Content-Type': 'application/json'},
       });
@@ -136,8 +161,11 @@ async function withMockRequest(
     if (url.pathname.endsWith('/push_devices')) {
       if (method === 'GET') {
         const tokenFilter = url.searchParams.get('fcm_token')?.replace('eq.', '');
+        const userFilter = url.searchParams.get('user_id')?.replace('eq.', '');
         const rows = database.devices.filter(
-          (device) => !tokenFilter || device.fcm_token === tokenFilter,
+          (device) =>
+            (!tokenFilter || device.fcm_token === tokenFilter) &&
+            (!userFilter || device.user_id === userFilter),
         );
         return new Response(JSON.stringify(rows), {
           status: 200,
@@ -156,6 +184,19 @@ async function withMockRequest(
           status: 201,
           headers: {'Content-Type': 'application/json'},
         });
+      }
+      if (method === 'PATCH') {
+        const userId = url.searchParams.get('user_id')?.replace('eq.', '');
+        const deviceId = url.searchParams.get('id')?.replace('eq.', '');
+        for (const device of database.devices) {
+          if (
+            (!userId || device.user_id === userId) &&
+            (!deviceId || device.id === deviceId)
+          ) {
+            Object.assign(device, requestBody);
+          }
+        }
+        return new Response(null, {status: 204});
       }
     }
 
@@ -190,10 +231,10 @@ async function withMockRequest(
   };
 
   const req = {
-    method: 'POST',
+    method,
     headers: {authorization: `Bearer ${token}`},
     body,
-    query: {},
+    query,
   } as unknown as Request;
   const res = new MockApiResponse();
   try {
@@ -207,6 +248,111 @@ async function withMockRequest(
     }
   }
 }
+
+test('notification settings report device status without exposing device tokens', async () => {
+  const database = makeDatabase();
+  database.devices.push(
+    {
+      user_id: 'helper-id',
+      fcm_token: 'private-fcm-registration-token-one',
+      device_name: 'Phone',
+      community_enabled: true,
+      last_seen_at: '2026-12-04T11:59:00.000Z',
+    },
+    {
+      user_id: 'helper-id',
+      fcm_token: 'private-fcm-registration-token-two',
+      device_name: 'Tablet',
+      community_enabled: false,
+      last_seen_at: '2026-12-04T11:58:00.000Z',
+    },
+  );
+  const result = await withMockRequest(
+    'helper-token',
+    {},
+    database,
+    'GET',
+    {view: 'settings'},
+  );
+
+  assert.equal(result.statusCode, 200);
+  const settings = result.body as {
+    devices: Array<{
+      deviceName: string;
+      communityEnabled: boolean;
+      lastSeenAt: string;
+    }>;
+  };
+  assert.deepEqual(settings.devices, [
+    {
+      deviceName: 'Phone',
+      communityEnabled: true,
+      lastSeenAt: '2026-12-04T11:59:00.000Z',
+    },
+    {
+      deviceName: 'Tablet',
+      communityEnabled: false,
+      lastSeenAt: '2026-12-04T11:58:00.000Z',
+    },
+  ]);
+  assert.equal(JSON.stringify(result.body).includes('private-fcm'), false);
+});
+
+test('only the reporter or a fresh opted-in user within range receives exact alert coordinates', async () => {
+  const alertId = '00000000-0000-4000-8000-000000000001';
+  const nearDatabase = makeDatabase();
+  nearDatabase.preferences.push({
+    user_id: 'helper-id',
+    enabled: true,
+    latitude: 12.9716,
+    longitude: 77.5946,
+    location_updated_at: new Date().toISOString(),
+  });
+  const nearResult = await withMockRequest(
+    'helper-token',
+    {},
+    nearDatabase,
+    'GET',
+    {view: 'details', alertId},
+  );
+  const nearAlert = (nearResult.body as {alerts: Array<Record<string, unknown>>})
+    .alerts[0];
+  assert.equal(nearAlert.latitude, 12.9716);
+  assert.equal(nearAlert.longitude, 77.5946);
+
+  const farDatabase = makeDatabase();
+  farDatabase.preferences.push({
+    user_id: 'helper-id',
+    enabled: true,
+    latitude: 13.1,
+    longitude: 77.5946,
+    location_updated_at: new Date().toISOString(),
+  });
+  const farResult = await withMockRequest(
+    'helper-token',
+    {},
+    farDatabase,
+    'GET',
+    {view: 'details', alertId},
+  );
+  const farAlert = (farResult.body as {alerts: Array<Record<string, unknown>>})
+    .alerts[0];
+  assert.equal(farAlert.latitude, null);
+  assert.equal(farAlert.longitude, null);
+
+  const reporterResult = await withMockRequest(
+    'reporter-token',
+    {},
+    makeDatabase(),
+    'GET',
+    {view: 'details', alertId},
+  );
+  const reporterAlert = (
+    reporterResult.body as {alerts: Array<Record<string, unknown>>}
+  ).alerts[0];
+  assert.equal(reporterAlert.latitude, 12.9716);
+  assert.equal(reporterAlert.longitude, 77.5946);
+});
 
 function makeDatabase(failDeviceInsert = false): MockDatabase {
   return {
@@ -251,6 +397,45 @@ test('authenticated device registration stores the verified owner and keeps fami
   assert.equal(database.devices[0].community_enabled, true);
   assert.equal(database.preferences[0].user_id, 'helper-id');
   assert.equal('latitude' in (result.body as Record<string, unknown>), false);
+});
+
+test('community opt-out deactivates every community device without disabling family push', async () => {
+  const database = makeDatabase();
+  database.preferences.push({
+    user_id: 'helper-id',
+    enabled: true,
+    latitude: 12.9716,
+    longitude: 77.5946,
+    location_updated_at: new Date().toISOString(),
+  });
+  database.devices.push(
+    {
+      user_id: 'helper-id',
+      fcm_token: 'mock-device-one-token-that-is-long-enough',
+      enabled: true,
+      community_enabled: true,
+    },
+    {
+      user_id: 'helper-id',
+      fcm_token: 'mock-device-two-token-that-is-long-enough',
+      enabled: false,
+      community_enabled: true,
+    },
+  );
+  const result = await withMockRequest(
+    'helper-token',
+    {action: 'disable-notifications'},
+    database,
+  );
+
+  assert.equal(result.statusCode, 200);
+  assert.equal(database.preferences[0].enabled, false);
+  assert.equal(database.preferences[0].latitude, null);
+  assert.ok(database.devices.every((device) => device.community_enabled === false));
+  assert.deepEqual(
+    database.devices.map((device) => device.enabled),
+    [true, false],
+  );
 });
 
 test('community device registration failures are surfaced and do not enable preferences', async () => {

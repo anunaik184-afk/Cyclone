@@ -76,6 +76,9 @@ function createMockClient(initialDeliveries: Array<Record<string, string>> = [])
         }
         if (url.pathname.endsWith('/push_devices')) {
           const userFilter = url.searchParams.get('user_id') || '';
+          if (method === 'PATCH') {
+            return new Response(null, {status: 204});
+          }
           return new Response(
             JSON.stringify(
               devices.filter(
@@ -152,6 +155,14 @@ test('community pushes target fresh opted-in nearby devices with privacy-safe pa
   assert.equal(results.length, 2);
   assert.deepEqual(results.map((result) => result.status), ['sent', 'sent']);
   assert.equal(sentMessages.length, 2);
+  assert.deepEqual(
+    sentMessages.map((message) =>
+      'token' in (message as object)
+        ? (message as {token: string}).token
+        : '',
+    ),
+    ['mock-token-near-1', 'mock-token-near-2'],
+  );
   assert.equal(deliveries.length, 2);
   assert.equal(
     requests.some(
@@ -167,14 +178,47 @@ test('community pushes target fresh opted-in nearby devices with privacy-safe pa
   });
   for (const payload of payloads) {
     assert.equal(payload.alertId, alert.id);
-    assert.match(payload.body, /Approximate distance:/);
+    assert.equal(payload.senderId, 'reporter');
+    assert.equal(payload.latitude, String(alert.latitude));
+    assert.equal(payload.longitude, String(alert.longitude));
+    assert.equal(payload.emergencyType, alert.emergency_type);
+    assert.equal(payload.timestamp, alert.created_at);
+    assert.equal(payload.title, 'CycloneSafe Emergency Alert');
+    assert.equal(
+      payload.body,
+      'An emergency SOS has been reported near your location. Someone nearby may need help.',
+    );
     assert.match(payload.actionUrl, /tab=community-sos/);
-    assert.equal('latitude' in payload, false);
-    assert.equal('longitude' in payload, false);
     assert.equal('details' in payload, false);
     assert.equal('phone' in payload, false);
   }
   assert.equal(JSON.stringify(results).includes('mock-token'), false);
+});
+
+test('expired FCM tokens are disabled for both community and family push', async () => {
+  const {client, requests} = createMockClient();
+  const results = await sendNearbyCommunitySosPushNotifications(
+    client,
+    'reporter',
+    alert,
+    5,
+    30,
+    async () => {
+      throw new Error('registration-token-not-registered');
+    },
+    now,
+  );
+
+  assert.deepEqual(results.map((result) => result.status), ['failed', 'failed']);
+  const disableRequests = requests.filter(
+    ({url, method}) =>
+      method === 'PATCH' && url.pathname.endsWith('/push_devices'),
+  );
+  assert.equal(disableRequests.length, 2);
+  for (const request of disableRequests) {
+    assert.equal(JSON.parse(request.body).enabled, false);
+    assert.equal(JSON.parse(request.body).community_enabled, false);
+  }
 });
 
 test('community delivery skips a device already notified through family SOS', async () => {
