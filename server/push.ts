@@ -71,16 +71,18 @@ export async function sendSosPushNotifications(
   const message = {
     data: {
       alertId: alert.id,
+      notificationKind: 'family',
       senderName,
-      title: `CycloneSafe SOS: ${alert.emergency_type}`,
-      body: `${senderName} needs help. ${alert.emergency_details}`.slice(0, 500),
+      title: 'FAMILY SOS ALERT',
+      body: `${senderName} needs help: ${alert.emergency_type}. ${alert.emergency_details}`.slice(
+        0,
+        500,
+      ),
       emergencyType: alert.emergency_type,
       details: alert.emergency_details.slice(0, 1000),
       createdAt: alert.created_at,
+      actionUrl: `/?tab=sos&alertId=${encodeURIComponent(alert.id)}`,
       ...(coordinates ? {latitude: String(alert.latitude), longitude: String(alert.longitude), mapsUrl: mapLink} : {}),
-    },
-    webpush: {
-    fcmOptions: mapLink ? {link: mapLink} : undefined,
     },
   };
 

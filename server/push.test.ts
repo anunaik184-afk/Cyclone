@@ -48,6 +48,7 @@ test('SOS push dispatch sends only to accepted family devices and records succes
     },
   });
   const sentTokens: string[] = [];
+  const sentMessages: Array<{data: Record<string, string>}> = [];
   const results = await sendSosPushNotifications(
     client,
     'sender-id',
@@ -64,6 +65,9 @@ test('SOS push dispatch sends only to accepted family devices and records succes
       if ('token' in message && typeof message.token === 'string') {
         sentTokens.push(message.token);
       }
+      if ('data' in message) {
+        sentMessages.push(message as {data: Record<string, string>});
+      }
       return 'mock-message-id';
     },
   );
@@ -74,6 +78,10 @@ test('SOS push dispatch sends only to accepted family devices and records succes
   assert.equal(results[0].recipientUserId, 'family-id');
   assert.equal(results[0].recipientName, 'Family Member');
   assert.equal(results[0].deviceId, 'device-id');
+  assert.equal(sentMessages[0].data.notificationKind, 'family');
+  assert.equal(sentMessages[0].data.title, 'FAMILY SOS ALERT');
+  assert.match(sentMessages[0].data.body, /SOS Sender needs help: Medical/);
+  assert.match(sentMessages[0].data.actionUrl, /tab=sos&alertId=alert-id/);
   assert.equal(
     requests.some(
       ({url}) =>

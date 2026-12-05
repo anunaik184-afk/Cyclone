@@ -9,7 +9,6 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
-import {PushNotificationControl} from './PushNotificationControl';
 import {
   getLastKnownLocation,
   saveLastKnownLocation,
@@ -564,8 +563,6 @@ export function SosView({userId, gps, onRefreshGps}: SosViewProps) {
           </a>
         </div>
       </div>
-
-      <PushNotificationControl userId={userId} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form

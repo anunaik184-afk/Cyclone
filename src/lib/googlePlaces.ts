@@ -2,6 +2,7 @@
 
 import {haversineDistanceKm} from './location';
 import type {MapCoordinates} from './mapRouting';
+import {fetchNearbyEmergencyShelters} from './emergencyShelters';
 
 export type EmergencyCategory =
   | 'hospital'
@@ -19,6 +20,9 @@ export interface NearbyPlace extends MapCoordinates {
   phone: string | null;
   distanceKm: number;
   categories: EmergencyCategory[];
+  source: 'google_places' | 'openstreetmap';
+  shelterKind?: string;
+  operator?: string | null;
 }
 
 interface CategorySearch {
@@ -26,10 +30,12 @@ interface CategorySearch {
   textQuery?: string;
 }
 
-const CATEGORY_SEARCH: Record<EmergencyCategory, CategorySearch> = {
+const CATEGORY_SEARCH: Record<
+  Exclude<EmergencyCategory, 'emergency_shelter'>,
+  CategorySearch
+> = {
   hospital: {includedTypes: ['hospital']},
   clinic: {includedTypes: ['medical_clinic', 'doctor']},
-  emergency_shelter: {textQuery: 'emergency shelter'},
   cyclone_shelter: {textQuery: 'cyclone shelter'},
   police: {includedTypes: ['police']},
   fire_station: {includedTypes: ['fire_station']},
@@ -52,6 +58,9 @@ export async function fetchGoogleNearbyPlaces(
   radiusKm: number,
   language: string,
 ): Promise<NearbyPlace[]> {
+  if (category === 'emergency_shelter') {
+    return fetchNearbyEmergencyShelters(center, radiusKm);
+  }
   const search = CATEGORY_SEARCH[category];
   const radiusMeters = radiusKm * 1000;
   const {places} = search.includedTypes
@@ -107,6 +116,7 @@ export async function fetchGoogleNearbyPlaces(
           lng,
           distanceKm,
           categories: [category],
+          source: 'google_places' as const,
         },
       ];
     })

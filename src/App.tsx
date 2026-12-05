@@ -22,6 +22,7 @@ import {
 import {AuthGate} from './components/AuthGate';
 import {CommunitySosView} from './components/CommunitySosView';
 import {CycloneHistoryView} from './components/CycloneHistoryView';
+import {EmergencyNotificationPreferences} from './components/EmergencyNotificationPreferences';
 import {FamilySafetyView} from './components/FamilySafetyView';
 import {GuidelinesServicesView} from './components/GuidelinesServicesView';
 import {LanguageSelector} from './components/LanguageSelector';
@@ -39,6 +40,7 @@ import {
   parseConfirmationCallbackFromUrl,
 } from './lib/authConfirmation';
 import {normalizePhoneNumber} from './lib/phoneNumber';
+import {listenForForegroundPush} from './lib/pushRegistration';
 import {
   formatSupabaseDbError,
   requireAuthenticatedUserId,
@@ -69,11 +71,11 @@ type TranslationMessage = {
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
 
 function getInitialActiveTab(): NavTab {
-  if (
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('tab') === 'community-sos'
-  ) {
-    return 'community-sos';
+  if (typeof window !== 'undefined') {
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    if (requestedTab === 'community-sos' || requestedTab === 'sos') {
+      return requestedTab;
+    }
   }
   return 'dashboard';
 }
@@ -113,7 +115,28 @@ export default function App() {
 
   // Navigation state
   const [activeTab, setActiveTab] = useState<NavTab>(getInitialActiveTab);
-  const [mapCategory, setMapCategory] = useState<EmergencyCategory>('hospital');
+  const [mapCategory, setMapCategory] =
+    useState<EmergencyCategory>('emergency_shelter');
+
+  useEffect(() => {
+    if (!userId) return;
+    let disposed = false;
+    let stopListening: () => void = () => {};
+    void listenForForegroundPush(() => undefined)
+      .then((stop) => {
+        if (disposed) stop();
+        else stopListening = stop;
+      })
+      .catch((error: unknown) => {
+        if (!disposed) {
+          console.error('[CycloneSafe] Foreground push listener could not start.', error);
+        }
+      });
+    return () => {
+      disposed = true;
+      stopListening();
+    };
+  }, [userId]);
 
   // Real GPS state
   const [gps, setGps] = useState<GpsLocationState>({
@@ -395,6 +418,8 @@ export default function App() {
           insideIndia: true,
           errorMessage: denied
             ? 'Location permission denied. Grant GPS access in browser settings to load local weather and emergency services.'
+            : err.code === err.TIMEOUT
+              ? 'GPS location request timed out. Check your device location settings and try again.'
             : 'GPS signal unavailable. Ensure device Location Services are enabled and retry.',
           updatedAt: null,
         });
@@ -710,7 +735,7 @@ export default function App() {
             </header>
 
             <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 pb-20">
-              {publicTab === 'map' && renderMapWrapper('hospital')}
+              {publicTab === 'map' && renderMapWrapper('emergency_shelter')}
               {publicTab === 'weather' && (
                 <WeatherView
                   gps={gps}
@@ -982,7 +1007,7 @@ export default function App() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                     <button
                       type="button"
-                      onClick={() => openMapWithCategory('hospital')}
+                      onClick={() => openMapWithCategory('emergency_shelter')}
                       className="min-h-32 bg-white border border-slate-200 hover:border-slate-400 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded-xl p-4 text-left transition-colors cursor-pointer"
                     >
                       <MapPin className="w-5 h-5 text-slate-900 mb-2" />
@@ -1200,6 +1225,7 @@ export default function App() {
                   <h2 className="text-sm font-semibold text-slate-900">
                     {t('Application Preferences')}
                   </h2>
+                  <EmergencyNotificationPreferences />
                   {settingsNotice && (
                     <div className="p-3 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-800">
                       {typeof settingsNotice === 'string'

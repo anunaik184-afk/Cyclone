@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {handleCommunitySosRequest} from './server/communitySos.ts';
+import {handleEmergencySheltersRequest} from './server/emergencyShelters.ts';
 import {handleSosRequest} from './server/sos.ts';
 
 dotenv.config();
@@ -20,6 +21,7 @@ async function startServer() {
   });
   app.all('/api/sos', handleSosRequest);
   app.all('/api/community-sos', handleCommunitySosRequest);
+  app.post('/api/emergency-shelters', handleEmergencySheltersRequest);
 
   if (process.env.NODE_ENV !== 'production') {
     const {createServer: createViteServer} = await import('vite');

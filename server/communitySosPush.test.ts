@@ -183,11 +183,10 @@ test('community pushes target fresh opted-in nearby devices with privacy-safe pa
     assert.equal(payload.longitude, String(alert.longitude));
     assert.equal(payload.emergencyType, alert.emergency_type);
     assert.equal(payload.timestamp, alert.created_at);
-    assert.equal(payload.title, 'CycloneSafe Emergency Alert');
-    assert.equal(
-      payload.body,
-      'An emergency SOS has been reported near your location. Someone nearby may need help.',
-    );
+    assert.equal(payload.notificationKind, 'community');
+    assert.equal(payload.title, 'COMMUNITY SOS ALERT');
+    assert.match(payload.body, /Medical Emergency emergency SOS was reported/);
+    assert.ok(payload.approximateDistance);
     assert.match(payload.actionUrl, /tab=community-sos/);
     assert.equal('details' in payload, false);
     assert.equal('phone' in payload, false);

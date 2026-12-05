@@ -1,8 +1,43 @@
+import type {FirebaseApp} from '@firebase/app';
 import {supabase} from './supabase';
 import {formatPushRegistrationError} from './pushRegistrationErrors';
+import {
+  DEFAULT_EMERGENCY_NOTIFICATION_PREFERENCES,
+  loadEmergencyNotificationPreferences,
+  playEmergencyAlertSound,
+  vibrateForEmergencyAlert,
+} from './emergencyNotificationPreferences';
 
 const DISABLED_KEY = 'cyclonesafe-push-disabled';
 const DEVICE_ID_KEY = 'cyclonesafe-push-device-id';
+const FIREBASE_APP_NAME = 'cyclonesafe-web-push';
+const MESSAGING_SERVICE_WORKER_PATH = '/firebase-messaging-sw.js';
+const MESSAGING_SERVICE_WORKER_VERSION = '3';
+const SERVICE_WORKER_ACTIVATION_TIMEOUT_MS = 15000;
+
+interface FirebaseWebPushConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  messagingSenderId: string;
+  appId: string;
+  vapidKey: string;
+}
+
+let firebaseAppPromise: Promise<FirebaseApp> | null = null;
+let serviceWorkerRegistrationPromise: {
+  scriptUrl: string;
+  promise: Promise<ServiceWorkerRegistration>;
+} | null = null;
+type ForegroundPushHandler = (
+  title: string,
+  body: string,
+  data?: Record<string, string>,
+) => void;
+const foregroundPushHandlers = new Set<ForegroundPushHandler>();
+const handledForegroundAlerts = new Map<string, number>();
+let foregroundMessageUnsubscribe: (() => void) | null = null;
+let foregroundMessageSetup: Promise<void> | null = null;
 
 export type PushSupport =
   | 'supported'
@@ -16,9 +51,9 @@ export interface PushRegistrationResult {
   message: string;
 }
 
-function firebaseConfig() {
+function firebaseConfig(): FirebaseWebPushConfig | null {
   const env = import.meta.env;
-  const config = {
+  const config: FirebaseWebPushConfig = {
     apiKey: env.VITE_FIREBASE_API_KEY,
     authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
     projectId: env.VITE_FIREBASE_PROJECT_ID,
@@ -27,6 +62,192 @@ function firebaseConfig() {
     vapidKey: env.VITE_FIREBASE_VAPID_KEY,
   };
   return Object.values(config).every(Boolean) ? config : null;
+}
+
+function reportPushError(stage: string, error: unknown): void {
+  const detail =
+    error instanceof Error
+      ? {
+          name: error.name,
+          message: error.message,
+          ...('code' in error ? {code: error.code} : {}),
+        }
+      : {message: String(error)};
+  console.error(`[CycloneSafe] Firebase ${stage} failed`, detail, error);
+}
+
+async function getFirebaseWebApp(
+  config: FirebaseWebPushConfig,
+): Promise<FirebaseApp> {
+  if (!firebaseAppPromise) {
+    firebaseAppPromise = import('@firebase/app').then(
+      ({getApps, initializeApp}) => {
+        const existing = getApps().find(
+          (app) => app.name === FIREBASE_APP_NAME,
+        );
+        if (existing) {
+          const matchesConfig =
+            existing.options.apiKey === config.apiKey &&
+            existing.options.authDomain === config.authDomain &&
+            existing.options.projectId === config.projectId &&
+            existing.options.messagingSenderId === config.messagingSenderId &&
+            existing.options.appId === config.appId;
+          if (!matchesConfig) {
+            throw new Error(
+              'Firebase is already initialized with different web configuration. Reload after correcting the Firebase environment.',
+            );
+          }
+          return existing;
+        }
+        return initializeApp(
+          {
+            apiKey: config.apiKey,
+            authDomain: config.authDomain,
+            projectId: config.projectId,
+            messagingSenderId: config.messagingSenderId,
+            appId: config.appId,
+          },
+          FIREBASE_APP_NAME,
+        );
+      },
+    );
+  }
+  try {
+    return await firebaseAppPromise;
+  } catch (error) {
+    firebaseAppPromise = null;
+    throw error;
+  }
+}
+
+function isExpectedActiveWorker(
+  registration: ServiceWorkerRegistration,
+  scriptUrl: string,
+): boolean {
+  return (
+    registration.active?.state === 'activated' &&
+    registration.active.scriptURL === scriptUrl
+  );
+}
+
+function waitForMessagingWorkerActivation(
+  registration: ServiceWorkerRegistration,
+  scriptUrl: string,
+): Promise<ServiceWorkerRegistration> {
+  if (isExpectedActiveWorker(registration, scriptUrl)) {
+    return Promise.resolve(registration);
+  }
+
+  return new Promise((resolve, reject) => {
+    let timeoutId = 0;
+    let observedWorker: ServiceWorker | null = null;
+    let settled = false;
+
+    const cleanup = () => {
+      window.clearTimeout(timeoutId);
+      registration.removeEventListener('updatefound', observeWorker);
+      observedWorker?.removeEventListener('statechange', observeWorker);
+    };
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (error) reject(error);
+      else resolve(registration);
+    };
+    const observeWorker = () => {
+      const candidate = registration.installing || registration.waiting;
+      if (candidate && candidate !== observedWorker) {
+        observedWorker?.removeEventListener('statechange', observeWorker);
+        observedWorker = candidate;
+        observedWorker.addEventListener('statechange', observeWorker);
+      }
+      if (isExpectedActiveWorker(registration, scriptUrl)) {
+        finish();
+      } else if (observedWorker?.state === 'redundant') {
+        finish(new Error('Firebase messaging service worker became redundant.'));
+      }
+    };
+
+    registration.addEventListener('updatefound', observeWorker);
+    timeoutId = window.setTimeout(
+      () =>
+        finish(
+          new Error(
+            'Firebase messaging service worker did not activate at the application root scope.',
+          ),
+        ),
+      SERVICE_WORKER_ACTIVATION_TIMEOUT_MS,
+    );
+    observeWorker();
+    void navigator.serviceWorker.ready.then(
+      (readyRegistration) => {
+        if (readyRegistration.scope !== new URL('/', window.location.origin).href) {
+          finish(new Error('Firebase messaging service worker has an unexpected scope.'));
+          return;
+        }
+        if (isExpectedActiveWorker(readyRegistration, scriptUrl)) {
+          finish();
+        }
+      },
+      (error: unknown) =>
+        finish(
+          error instanceof Error
+            ? error
+            : new Error('Firebase messaging service worker did not become ready.'),
+        ),
+    );
+  });
+}
+
+async function getMessagingServiceWorker(
+  config: FirebaseWebPushConfig,
+): Promise<ServiceWorkerRegistration> {
+  const params = new URLSearchParams({
+    apiKey: config.apiKey,
+    authDomain: config.authDomain,
+    projectId: config.projectId,
+    messagingSenderId: config.messagingSenderId,
+    appId: config.appId,
+    swVersion: MESSAGING_SERVICE_WORKER_VERSION,
+  });
+  const scriptUrl = new URL(
+    `${MESSAGING_SERVICE_WORKER_PATH}?${params.toString()}`,
+    window.location.origin,
+  ).toString();
+  if (serviceWorkerRegistrationPromise?.scriptUrl === scriptUrl) {
+    return serviceWorkerRegistrationPromise.promise;
+  }
+
+  const promise = (async () => {
+    const expectedScope = new URL('/', window.location.origin).href;
+    const existing = await navigator.serviceWorker.getRegistration(expectedScope);
+    if (
+      existing?.active &&
+      new URL(existing.active.scriptURL).pathname !== MESSAGING_SERVICE_WORKER_PATH
+    ) {
+      throw new Error(
+        'A different service worker already controls the application root scope.',
+      );
+    }
+    const registration = await navigator.serviceWorker.register(scriptUrl, {
+      scope: '/',
+      updateViaCache: 'none',
+    });
+    if (registration.scope !== expectedScope) {
+      throw new Error('Firebase messaging service worker has an unexpected scope.');
+    }
+    return waitForMessagingWorkerActivation(registration, scriptUrl);
+  })();
+  serviceWorkerRegistrationPromise = {scriptUrl, promise};
+  try {
+    return await promise;
+  } catch (error) {
+    if (serviceWorkerRegistrationPromise?.promise === promise) {
+      serviceWorkerRegistrationPromise = null;
+    }
+    throw error;
+  }
 }
 
 export function pushDisabledByUser(): boolean {
@@ -168,37 +389,21 @@ async function getBrowserPushToken(
   if (permission !== 'granted') {
     return {support: 'supported', message: 'Notification permission has not been granted.'};
   }
-  const [{initializeApp, getApps}, {getMessaging, getToken, isSupported}] = await Promise.all([
-    import('@firebase/app'),
+  const [{getMessaging, getToken, isSupported}, app] = await Promise.all([
     import('@firebase/messaging'),
-  ]);
+    getFirebaseWebApp(config),
+  ]).catch((error: unknown) => {
+    reportPushError('web SDK initialization', error);
+    throw error;
+  });
   if (!(await isSupported())) {
     return {support: 'unsupported', message: 'This browser does not support Firebase web push.'};
   }
-  const app = getApps().find((existing) => existing.name === 'cyclonesafe-web-push')
-    ?? initializeApp(
-      {
-        apiKey: config.apiKey,
-        authDomain: config.authDomain,
-        projectId: config.projectId,
-        messagingSenderId: config.messagingSenderId,
-        appId: config.appId,
-      },
-      'cyclonesafe-web-push',
-    );
-  const params = new URLSearchParams({
-    apiKey: config.apiKey,
-    authDomain: config.authDomain,
-    projectId: config.projectId,
-    messagingSenderId: config.messagingSenderId,
-    appId: config.appId,
-  });
   let registration: ServiceWorkerRegistration;
   try {
-    registration = await navigator.serviceWorker.register(
-      `/firebase-messaging-sw.js?${params.toString()}`,
-    );
+    registration = await getMessagingServiceWorker(config);
   } catch (error) {
+    reportPushError('service worker activation', error);
     throw new Error(formatPushRegistrationError(error, 'service-worker'));
   }
   let token: string;
@@ -208,6 +413,7 @@ async function getBrowserPushToken(
       serviceWorkerRegistration: registration,
     });
   } catch (error) {
+    reportPushError('push subscription', error);
     throw new Error(formatPushRegistrationError(error, 'push-subscription'));
   }
   return token
@@ -215,36 +421,141 @@ async function getBrowserPushToken(
     : {support: 'supported', message: 'Firebase did not return a browser registration token.'};
 }
 
+function claimForegroundAlert(alertKey: string): boolean {
+  const now = Date.now();
+  for (const [key, handledAt] of handledForegroundAlerts) {
+    if (now - handledAt > 10 * 60 * 1000) handledForegroundAlerts.delete(key);
+  }
+  if (handledForegroundAlerts.has(alertKey)) return false;
+
+  handledForegroundAlerts.set(alertKey, now);
+  try {
+    const storageKey = 'cyclonesafe-handled-emergency-alerts';
+    const stored = JSON.parse(localStorage.getItem(storageKey) || '{}') as Record<
+      string,
+      number
+    >;
+    for (const [key, handledAt] of Object.entries(stored)) {
+      if (now - handledAt > 10 * 60 * 1000) delete stored[key];
+    }
+    if (stored[alertKey]) return false;
+    stored[alertKey] = now;
+    localStorage.setItem(storageKey, JSON.stringify(stored));
+  } catch {
+    // The in-memory guard still prevents duplicates in this page.
+  }
+  return true;
+}
+
+async function showForegroundEmergencyNotification(
+  title: string,
+  body: string,
+  data: Record<string, string> | undefined,
+): Promise<void> {
+  const kind = data?.notificationKind;
+  const alertId = data?.alertId || data?.sosId;
+  if (
+    (kind !== 'family' && kind !== 'community') ||
+    !alertId ||
+    Notification.permission !== 'granted'
+  ) {
+    return;
+  }
+  if (!claimForegroundAlert(`${kind}:${alertId}`)) return;
+
+  let preferences = DEFAULT_EMERGENCY_NOTIFICATION_PREFERENCES;
+  try {
+    preferences = await loadEmergencyNotificationPreferences();
+  } catch (error) {
+    console.warn('[CycloneSafe] Could not load emergency notification preferences.', error);
+  }
+  const customSoundPlayed = preferences.soundEnabled
+    ? await playEmergencyAlertSound()
+    : false;
+  if (preferences.vibrationEnabled) vibrateForEmergencyAlert();
+
+  const options: NotificationOptions = {
+    body,
+    icon: '/favicon.ico',
+    tag: `cyclonesafe-${kind}-${alertId}`,
+    data: data || {},
+    silent: !preferences.soundEnabled || customSoundPlayed,
+  };
+  const registration = await navigator.serviceWorker.getRegistration('/');
+  if (registration?.active) {
+    await registration.showNotification(title, options);
+    return;
+  }
+
+  const notification = new Notification(title, options);
+  notification.onclick = () => {
+    notification.close();
+    const actionUrl = data?.actionUrl;
+    if (!actionUrl) return;
+    try {
+      const destination = new URL(actionUrl, window.location.origin);
+      if (destination.origin === window.location.origin) {
+        window.location.assign(destination.toString());
+      }
+    } catch (error) {
+      console.error('[CycloneSafe] Invalid emergency notification destination.', error);
+    }
+  };
+}
+
+async function ensureForegroundPushListener(): Promise<void> {
+  if (foregroundMessageUnsubscribe) return;
+  if (!foregroundMessageSetup) {
+    foregroundMessageSetup = (async () => {
+      const config = firebaseConfig();
+      if (!config || typeof window === 'undefined' || !('Notification' in window)) {
+        return;
+      }
+      const [{getMessaging, isSupported, onMessage}, app] = await Promise.all([
+        import('@firebase/messaging'),
+        getFirebaseWebApp(config),
+      ]);
+      if (!(await isSupported())) return;
+      foregroundMessageUnsubscribe = onMessage(getMessaging(app), (payload) => {
+        const data = payload.data;
+        const title = data?.title || 'CycloneSafe SOS';
+        const body = data?.body || 'An emergency alert needs your attention.';
+        void showForegroundEmergencyNotification(title, body, data).catch(
+          (error: unknown) => {
+            console.error('[CycloneSafe] Could not display foreground emergency notification.', error);
+          },
+        );
+        for (const handler of foregroundPushHandlers) {
+          try {
+            handler(title, body, data);
+          } catch (error) {
+            console.error('[CycloneSafe] Foreground push handler failed.', error);
+          }
+        }
+      });
+    })();
+  }
+  try {
+    await foregroundMessageSetup;
+  } catch (error) {
+    foregroundMessageSetup = null;
+    throw error;
+  }
+}
+
 export async function listenForForegroundPush(
-  handleMessage: (
-    title: string,
-    body: string,
-    data?: Record<string, string>,
-  ) => void,
+  handleMessage: ForegroundPushHandler,
 ): Promise<() => void> {
   const config = firebaseConfig();
   if (!config || typeof window === 'undefined' || !('Notification' in window)) {
     return () => undefined;
   }
-  const [{initializeApp, getApps}, {getMessaging, isSupported, onMessage}] =
-    await Promise.all([import('@firebase/app'), import('@firebase/messaging')]);
-  if (!(await isSupported())) return () => undefined;
-  const app = getApps().find((existing) => existing.name === 'cyclonesafe-web-push')
-    ?? initializeApp(
-      {
-        apiKey: config.apiKey,
-        authDomain: config.authDomain,
-        projectId: config.projectId,
-        messagingSenderId: config.messagingSenderId,
-        appId: config.appId,
-      },
-      'cyclonesafe-web-push',
-    );
-  return onMessage(getMessaging(app), (payload) => {
-    handleMessage(
-      payload.data?.title || 'CycloneSafe SOS',
-      payload.data?.body || 'A family member has an SOS alert.',
-      payload.data,
-    );
-  });
+  foregroundPushHandlers.add(handleMessage);
+  try {
+    await ensureForegroundPushListener();
+  } catch (error) {
+    foregroundPushHandlers.delete(handleMessage);
+    throw error;
+  }
+  return () => foregroundPushHandlers.delete(handleMessage);
 }

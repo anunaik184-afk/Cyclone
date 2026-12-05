@@ -118,6 +118,53 @@ test('shelter text searches are GPS-biased and filtered to the selected radius',
   );
 });
 
+test('emergency shelter searches use mapped OSM records instead of broad Places text queries', async () => {
+  const originalFetch = globalThis.fetch;
+  let googleTextSearchCalled = false;
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        shelters: [
+          {
+            id: 'osm-node-100',
+            name: 'Mapped cyclone shelter',
+            address: '',
+            phone: null,
+            lat: 18.092,
+            lng: 83.3,
+            distanceKm: 0.02,
+            categories: ['emergency_shelter'],
+            source: 'openstreetmap',
+            shelterKind: 'Cyclone shelter',
+            operator: null,
+          },
+        ],
+      }),
+      {status: 200, headers: {'Content-Type': 'application/json'}},
+    )) as typeof fetch;
+  const placesLibrary = makePlacesLibrary({
+    onTextSearch: () => {
+      googleTextSearchCalled = true;
+    },
+  });
+
+  try {
+    const places = await fetchGoogleNearbyPlaces(
+      placesLibrary,
+      'emergency_shelter',
+      {lat: 18.0918, lng: 83.3},
+      5,
+      'en',
+    );
+    assert.equal(googleTextSearchCalled, false);
+    assert.equal(places.length, 1);
+    assert.equal(places[0].name, 'Mapped cyclone shelter');
+    assert.equal(places[0].source, 'openstreetmap');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('Google Places API errors are surfaced to the caller', async () => {
   const placesLibrary = makePlacesLibrary({
     error: new Error('Places API is not enabled.'),

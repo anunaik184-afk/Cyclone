@@ -24,6 +24,7 @@ import {
   type NearbyPlace,
   fetchGoogleNearbyPlaces,
 } from '../lib/googlePlaces';
+import {fetchNearbyEmergencyShelters} from '../lib/emergencyShelters';
 import {type MapCoordinates, fetchDrivingRoute} from '../lib/mapRouting';
 import {
   INDIA_DEFAULT_CENTER,
@@ -58,8 +59,11 @@ const CATEGORIES: CategoryConfig[] = [
   {id: 'fire_station', label: 'Fire Stations', pinColor: '#B91C1C'},
   {id: 'relief_centre', label: 'Disaster Relief Centres', pinColor: '#0F766E'},
 ];
+const FILTER_CATEGORIES = CATEGORIES.filter(
+  ({id}) => id !== 'cyclone_shelter' && id !== 'relief_centre',
+);
 
-const SEARCH_RADII_KM = [5, 10, 25] as const;
+const SEARCH_RADII_KM = [5, 10, 20, 50] as const;
 
 interface RouteSummary {
   placeName: string;
@@ -120,8 +124,10 @@ export function LiveMapView({
   const [center, setCenter] = useState<MapCoordinates>(INDIA_DEFAULT_CENTER);
   const placesRequestIdRef = useRef(0);
   const lastPlacesSearchRef = useRef<LastPlacesSearch | null>(null);
+  const inFlightPlacesSearchRef = useRef<LastPlacesSearch | null>(null);
   const previousInitialCategoryRef = useRef(initialCategory);
   const routeAbortRef = useRef<AbortController | null>(null);
+  const shelterSearchAbortRef = useRef<AbortController | null>(null);
 
   const loadCommunityReports = useCallback(async () => {
     const client = supabase;
@@ -200,6 +206,9 @@ export function LiveMapView({
     async (force = false) => {
       if (gps.status !== 'ready' || gps.lat === null || gps.lng === null) {
         placesRequestIdRef.current += 1;
+        shelterSearchAbortRef.current?.abort();
+        shelterSearchAbortRef.current = null;
+        inFlightPlacesSearchRef.current = null;
         lastPlacesSearchRef.current = null;
         setPlaces([]);
         setSelectedPlace(null);
@@ -208,14 +217,18 @@ export function LiveMapView({
         return;
       }
 
-      if (!placesLibrary) {
+      if (
+        !placesLibrary &&
+        selectedCategories.some((category) => category !== 'emergency_shelter')
+      ) {
         setLoadingPlaces(true);
         return;
       }
 
       const searchCenter = {lat: gps.lat, lng: gps.lng};
       const categorySignature = [...selectedCategories].sort().join(',');
-      const lastSearch = lastPlacesSearchRef.current;
+      const lastSearch =
+        inFlightPlacesSearchRef.current ?? lastPlacesSearchRef.current;
       const movedKm = lastSearch
         ? haversineDistanceKm(
             lastSearch.center.lat,
@@ -235,11 +248,12 @@ export function LiveMapView({
       }
 
       const requestId = ++placesRequestIdRef.current;
-      lastPlacesSearchRef.current = {
+      const searchSnapshot = {
         center: searchCenter,
         categories: categorySignature,
         radiusKm,
       };
+      inFlightPlacesSearchRef.current = searchSnapshot;
       setLoadingPlaces(true);
       setPlacesError(null);
       setSelectedPlace(null);
@@ -248,18 +262,33 @@ export function LiveMapView({
       setRoutePath([]);
       setRouteLoading(false);
       routeAbortRef.current?.abort();
+      shelterSearchAbortRef.current?.abort();
+      const shelterSearchController = new AbortController();
+      shelterSearchAbortRef.current = shelterSearchController;
 
       try {
         const results = await Promise.allSettled(
-          selectedCategories.map((category) =>
-            fetchGoogleNearbyPlaces(
+          selectedCategories.map((category) => {
+            if (category === 'emergency_shelter') {
+              return fetchNearbyEmergencyShelters(
+                searchCenter,
+                radiusKm,
+                shelterSearchController.signal,
+              );
+            }
+            if (!placesLibrary) {
+              return Promise.reject(
+                new Error('Google Places is not ready to search this category.'),
+              );
+            }
+            return fetchGoogleNearbyPlaces(
               placesLibrary,
               category,
               searchCenter,
               radiusKm,
               i18n.resolvedLanguage || 'en',
-            ),
-          ),
+            );
+          }),
         );
         if (requestId !== placesRequestIdRef.current) return;
 
@@ -275,7 +304,9 @@ export function LiveMapView({
             const label = CATEGORIES.find(
               (item) => item.id === category,
             )?.label;
-            errors.push(`${t(label ?? category)}: ${reason}`);
+            errors.push(
+              shelterOnly ? reason : `${t(label ?? category)}: ${reason}`,
+            );
             return;
           }
 
@@ -295,10 +326,21 @@ export function LiveMapView({
           (a, b) => a.distanceKm - b.distanceKm,
         );
         setPlaces(foundPlaces);
-        setPlacesError(errors.length > 0 ? errors.join(' · ') : null);
+        setPlacesError(
+          errors.length > 0
+            ? shelterOnly
+              ? errors[0]
+              : errors.join(' · ')
+            : null,
+        );
         setSelectedPlace(foundPlaces[0] ?? null);
       } finally {
+        if (shelterSearchAbortRef.current === shelterSearchController) {
+          shelterSearchAbortRef.current = null;
+        }
         if (requestId === placesRequestIdRef.current) {
+          inFlightPlacesSearchRef.current = null;
+          lastPlacesSearchRef.current = searchSnapshot;
           setLoadingPlaces(false);
         }
       }
@@ -322,7 +364,9 @@ export function LiveMapView({
   useEffect(
     () => () => {
       placesRequestIdRef.current += 1;
+      inFlightPlacesSearchRef.current = null;
       routeAbortRef.current?.abort();
+      shelterSearchAbortRef.current?.abort();
     },
     [],
   );
@@ -391,14 +435,13 @@ export function LiveMapView({
     }
   };
 
-  const handleRecenterOnUser = () => {
+  const handleRefreshGps = () => {
     if (gps.status === 'ready' && gps.lat !== null && gps.lng !== null) {
       const gpsCenter = {lat: gps.lat, lng: gps.lng};
       setCenter(gpsCenter);
       setZoom(14);
       map?.setCenter(gpsCenter);
       map?.setZoom(14);
-      return;
     }
     onRefreshGps();
   };
@@ -443,9 +486,11 @@ export function LiveMapView({
     const params = new URLSearchParams({
       api: '1',
       destination: `${place.lat},${place.lng}`,
-      destination_place_id: place.id,
       travelmode: 'driving',
     });
+    if (place.source === 'google_places') {
+      params.set('destination_place_id', place.id);
+    }
     if (gps.status === 'ready' && gps.lat !== null && gps.lng !== null) {
       params.set('origin', `${gps.lat},${gps.lng}`);
     }
@@ -457,6 +502,10 @@ export function LiveMapView({
     CATEGORIES[0];
   const hasGps =
     gps.status === 'ready' && gps.lat !== null && gps.lng !== null;
+  const shelterOnly =
+    selectedCategories.length === 1 &&
+    selectedCategories[0] === 'emergency_shelter';
+  const nextSearchRadius = SEARCH_RADII_KM.find((radius) => radius > radiusKm);
 
   useEffect(() => {
     if (!map || !mapsLibrary || routePath.length === 0) return;
@@ -541,7 +590,7 @@ export function LiveMapView({
 
       <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 max-w-full">
-          {CATEGORIES.map((item) => {
+          {FILTER_CATEGORIES.map((item) => {
             const isSelected = selectedCategories.includes(item.id);
             return (
               <button
@@ -677,6 +726,36 @@ export function LiveMapView({
                   <p className="text-xs text-slate-600 mt-0.5">
                     {selectedPlace.address || t('Address unavailable')}
                   </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {selectedPlace.shelterKind
+                      ? t(selectedPlace.shelterKind)
+                      : selectedPlace.categories
+                        .map((category) => {
+                          const categoryConfig = CATEGORIES.find(
+                            (item) => item.id === category,
+                          );
+                          return t(categoryConfig?.label ?? category);
+                        })
+                        .join(', ')}
+                    {' · '}
+                    {selectedPlace.distanceKm.toFixed(2)} km
+                  </p>
+                  {selectedPlace.source === 'openstreetmap' && (
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {t('Coordinates')}: {selectedPlace.lat.toFixed(5)},{' '}
+                      {selectedPlace.lng.toFixed(5)}
+                    </p>
+                  )}
+                  {selectedPlace.operator && (
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      {t('Operator')}: {selectedPlace.operator}
+                    </p>
+                  )}
+                  {selectedPlace.source === 'openstreetmap' && (
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {t('OpenStreetMap community-mapped; not independently official-verified')}
+                    </p>
+                  )}
                   {selectedPlace.phone && (
                     <a
                       href={`tel:${selectedPlace.phone}`}
@@ -744,9 +823,9 @@ export function LiveMapView({
           <div className="absolute right-3 top-3 z-20 flex flex-col gap-2">
             <button
               type="button"
-              onClick={handleRecenterOnUser}
-              title={t('Center on Current GPS Location')}
-              aria-label={t('Center on Current GPS Location')}
+              onClick={handleRefreshGps}
+              title={t('Refresh GPS location')}
+              aria-label={t('Refresh GPS location')}
               className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-800 shadow-sm hover:bg-slate-50 cursor-pointer"
             >
               <Crosshair className="h-4 w-4" />
@@ -801,6 +880,19 @@ export function LiveMapView({
                 {t('Google Maps')}
               </a>
             </p>
+            {selectedCategories.includes('emergency_shelter') && (
+              <p className="mt-1 text-[11px] text-slate-500">
+                {t('Emergency shelters are community-mapped in OpenStreetMap; coverage may be incomplete and entries are not independently official-verified.')}{' '}
+                <a
+                  href="https://www.openstreetmap.org/copyright"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline"
+                >
+                  {t('© OpenStreetMap contributors')}
+                </a>
+              </p>
+            )}
           </div>
 
           {routeSummary && (
@@ -909,7 +1001,7 @@ export function LiveMapView({
 
             {loadingPlaces && (
               <div className="p-6 text-center text-xs text-slate-500">
-                {t('Searching Google Places...')}
+                {t('Searching for nearby places...')}
               </div>
             )}
 
@@ -931,13 +1023,52 @@ export function LiveMapView({
                 role="alert"
                 className="p-4 text-xs text-red-700 bg-red-50 rounded-lg m-2"
               >
-                {t('Some Google Places searches failed: {{reason}}', {
-                  reason: placesError,
-                })}
+                {shelterOnly
+                  ? placesError
+                  : t('Some nearby-place searches failed: {{reason}}', {
+                      reason: placesError,
+                    })}
+                {selectedCategories.includes('emergency_shelter') && hasGps && (
+                  <button
+                    type="button"
+                    onClick={() => void searchEmergencyPlaces(true)}
+                    disabled={loadingPlaces}
+                    className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1.5 font-semibold text-red-800 hover:bg-red-100 disabled:opacity-50"
+                  >
+                    {t('Retry')}
+                  </button>
+                )}
               </div>
             )}
 
             {!loadingPlaces &&
+              shelterOnly &&
+              hasGps &&
+              !placesError &&
+              places.length === 0 && (
+                <div className="m-2 rounded-lg bg-amber-50 p-4 text-center text-xs text-amber-950">
+                  <p className="font-semibold">
+                    {t('No mapped emergency shelters found within this radius.')}
+                  </p>
+                  <p className="mt-1">
+                    {t('OpenStreetMap shelter data may be incomplete in this area. No unverified buildings are shown as shelters.')}
+                  </p>
+                  {nextSearchRadius && (
+                    <button
+                      type="button"
+                      onClick={() => setRadiusKm(nextSearchRadius)}
+                      className="mt-3 rounded-md border border-amber-300 bg-white px-3 py-1.5 font-semibold hover:bg-amber-100"
+                    >
+                      {t('Search within {{radius}} km', {
+                        radius: nextSearchRadius,
+                      })}
+                    </button>
+                  )}
+                </div>
+              )}
+
+            {!loadingPlaces &&
+              !shelterOnly &&
               gps.status === 'ready' &&
               !placesError &&
               places.length === 0 && (
@@ -970,17 +1101,34 @@ export function LiveMapView({
                       {place.address || t('Address unavailable')}
                     </p>
                     <p className="text-xs text-slate-500 mt-1.5">
-                      {place.categories
-                        .map((category) => {
-                          const categoryConfig = CATEGORIES.find(
-                            (item) => item.id === category,
-                          );
-                          return t(categoryConfig?.label ?? category);
-                        })
-                        .join(', ')}
+                      {place.shelterKind
+                        ? t(place.shelterKind)
+                        : place.categories
+                            .map((category) => {
+                              const categoryConfig = CATEGORIES.find(
+                                (item) => item.id === category,
+                              );
+                              return t(categoryConfig?.label ?? category);
+                            })
+                            .join(', ')}
                       {' · '}
                       {place.distanceKm.toFixed(2)} km
+                      {' · '}
+                      {place.source === 'openstreetmap'
+                        ? t('OpenStreetMap community-mapped; not independently official-verified')
+                        : t('Google Places')}
                     </p>
+                    {place.source === 'openstreetmap' && (
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        {t('Coordinates')}: {place.lat.toFixed(5)},{' '}
+                        {place.lng.toFixed(5)}
+                      </p>
+                    )}
+                    {place.operator && (
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {t('Operator')}: {place.operator}
+                      </p>
+                    )}
                   </button>
 
                   <div className="flex flex-wrap items-center gap-2 mt-2.5">

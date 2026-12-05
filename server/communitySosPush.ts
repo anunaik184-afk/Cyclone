@@ -136,8 +136,9 @@ export async function sendNearbyCommunitySosPushNotifications(
       latitude: String(alert.latitude),
       longitude: String(alert.longitude),
       timestamp: alert.created_at,
-      title: 'CycloneSafe Emergency Alert',
-      body: 'An emergency SOS has been reported near your location. Someone nearby may need help.',
+      notificationKind: 'community',
+      title: 'COMMUNITY SOS ALERT',
+      body: `A ${alert.emergency_type} emergency SOS has been reported near your location.`,
       emergencyType: alert.emergency_type,
       approximateDistance: '',
       reportedAt: formatPushTime(alert.created_at, now),
@@ -196,6 +197,11 @@ export async function sendNearbyCommunitySosPushNotifications(
               ? ''
               : `${approximateDistanceKm(distance)} km away`,
           reportedAt,
+          body: `A ${alert.emergency_type} emergency SOS was reported ${
+            distance === undefined
+              ? 'near your location'
+              : `${approximateDistanceKm(distance)} from your location`
+          } (${reportedAt}).`,
         },
       };
       if (sendPushMessage) return sendPushMessage({...message, token});

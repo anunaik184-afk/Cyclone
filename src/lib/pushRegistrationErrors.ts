@@ -8,6 +8,13 @@ export function formatPushRegistrationError(
     return `Firebase service worker registration failed: ${message}`;
   }
   if (
+    /invalid-vapid-key|invalid.*applicationserverkey|invalidaccesserror/i.test(
+      message,
+    )
+  ) {
+    return `Firebase rejected the configured VAPID public key: ${message}. Verify it in the Firebase project's Cloud Messaging settings.`;
+  }
+  if (
     /registration failed\s*[-–—]\s*push service error|token-subscribe-failed/i.test(
       message,
     )

@@ -6,8 +6,6 @@ import {
   Pin,
 } from '@vis.gl/react-google-maps';
 import {
-  Bell,
-  BellOff,
   CheckCircle2,
   HandHeart,
   LoaderCircle,
@@ -467,92 +465,6 @@ export function CommunitySosView({userId}: CommunitySosViewProps) {
           {t('Refresh community alerts')}
         </button>
       </div>
-
-      <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            {settings.enabled ? (
-              <Bell className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
-            ) : (
-              <BellOff className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
-            )}
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                {t('Receive Nearby Community SOS Notifications')}
-              </h2>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600">
-                {t('When enabled, CycloneSafe stores your location privately for nearby matching. Only fresh locations within the configured radius receive alerts; coordinates are included only in targeted push data and protected details.')}
-              </p>
-              {settings.enabled && (
-                <p className="mt-1 text-xs text-slate-600">
-                  {settings.locationFresh
-                    ? t('Location last refreshed at {{time}}', {
-                        time: settings.locationUpdatedAt
-                          ? formatDate(settings.locationUpdatedAt)
-                          : '',
-                      })
-                    : t('Your saved notification location is stale. Refresh it to receive nearby alerts.')}
-                </p>
-              )}
-              {settings.devices.length > 0 && (
-                <>
-                  <p className="mt-2 text-xs font-semibold text-slate-700">
-                    {t('Registered devices')}
-                  </p>
-                  <ul className="mt-1 space-y-1 text-xs text-slate-600">
-                    {settings.devices.map((device, index) => (
-                      <li key={`${device.deviceName}-${device.lastSeenAt}-${index}`}>
-                        {device.deviceName}: {device.communityEnabled
-                          ? t('Community notifications enabled')
-                          : t('Community notifications disabled')}
-                        {' · '}
-                        {t('Last active {{time}}', {
-                          time: formatDate(device.lastSeenAt),
-                        })}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            {settings.enabled && (
-              <button
-                type="button"
-                onClick={() => void refreshLocation()}
-                disabled={settingsBusy || settingsLoading}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-800 disabled:opacity-50"
-              >
-                {t('Refresh notification location')}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => void toggleNotifications()}
-              disabled={settingsBusy || settingsLoading}
-              aria-pressed={settings.enabled}
-              className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 ${
-                settings.enabled
-                  ? 'bg-slate-700 hover:bg-slate-800'
-                  : 'bg-emerald-700 hover:bg-emerald-800'
-              }`}
-            >
-              {settingsBusy ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" />
-              ) : settings.enabled ? (
-                <BellOff className="h-4 w-4" />
-              ) : (
-                <Bell className="h-4 w-4" />
-              )}
-              {settings.enabled ? t('Disable community notifications') : t('Enable community notifications')}
-            </button>
-          </div>
-        </div>
-        <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-          {t('Default nearby notification radius: {{radius}} km. You can disable this at any time.', {radius: settings.radiusKm})}
-        </p>
-      </section>
 
       {(error || notice) && (
         <div

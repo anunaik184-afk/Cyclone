@@ -27,3 +27,13 @@ test('service worker errors are not mislabeled as push subscription errors', () 
     'Firebase service worker registration failed: Registration failed - push service error',
   );
 });
+
+test('invalid VAPID errors identify the Firebase Cloud Messaging setting', () => {
+  assert.match(
+    formatPushRegistrationError(
+      new Error('messaging/invalid-vapid-key'),
+      'push-subscription',
+    ),
+    /Verify it in the Firebase project's Cloud Messaging settings/,
+  );
+});
